@@ -729,6 +729,15 @@ def build_android_apk(pro_file, build_dir, label):
     # aab/ for Google Play distribution. Both outputs are mandatory —
     # failing to produce either surfaces real packaging regressions
     # instead of half-passing.
+    # gradle skips an up-to-date package and copy2 keeps its old mtime, so
+    # deploy.sh would see a stale artifact: drop the outputs to repackage.
+    outputs_dir = os.path.join(install_root, "build", "outputs")
+    if os.path.isdir(outputs_dir):
+        try:
+            shutil.rmtree(outputs_dir)
+        except OSError as e:
+            log_fail(name, f"cannot remove stale gradle outputs {outputs_dir}: {e}")
+            return None
     log_info(f"androiddeployqt --apk --output {install_root}")
     rc, out = run_gradle_deploy([androiddeployqt, "--input", deploy_json,
                                  "--output", install_root, "--apk", "--gradle"],
