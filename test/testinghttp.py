@@ -1098,7 +1098,7 @@ def main():
         else:
             log_pass(name)
 
-    checksum_marker = "DatapackChecksum::doChecksum"
+    checksum_marker = "DatapackChecksum::do"   # doChecksum*() and doFullSyncChecksum()
 
     def check_checksum_computed(label, client_out, expected):
         """expected=True: a datapack came from the mirror, it must be hashed.

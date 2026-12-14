@@ -79,40 +79,63 @@ std::vector<char> DatapackChecksum::doChecksumBase(const std::string &datapackPa
     return hashResult;
 }
 
-DatapackChecksum::FullDatapackChecksumReturn DatapackChecksum::doFullSyncChecksumBase(const std::string &datapackPath)
+//ONE pass: the file list, the partial hashes and the whole hash; the same files in the
+//same order as doChecksumBase/Main/Sub(), so the same hash. excludePathRegex NULL = none
+DatapackChecksum::FullDatapackChecksumReturn DatapackChecksum::doFullSyncChecksum(const std::string &datapackPath,const char * const excludePathRegex)
 {
+    std::cout << "DatapackChecksum::doFullSyncChecksum(" << datapackPath << ")" << std::endl;
     DatapackChecksum::FullDatapackChecksumReturn fullDatapackChecksumReturn;
-    std::regex excludePath("^map[/\\\\]main[/\\\\]");
+    CatchChallenger::Hash hash;
+    bool readFailed=false;
+    std::regex excludePath;
+    if(excludePathRegex!=NULL)
+        excludePath=std::regex(excludePathRegex);
     const std::vector<std::string> &extensionAllowedList=stringsplit(CATCHCHALLENGER_EXTENSION_ALLOWED,';');
     const std::unordered_set<std::string> extensionAllowed(extensionAllowedList.cbegin(),extensionAllowedList.cend());
     std::regex datapack_rightFileName=std::regex(DATAPACK_FILE_REGEX);
     std::vector<std::string> returnList=CatchChallenger::FacilityLibGeneral::listFolder(datapackPath);
     std::sort(returnList.begin(),returnList.end());
-    //std::cout << "doFullSyncChecksumBase " << returnList.size() << " for " << datapackPath << " " << __FILE__ << ":" << __LINE__ << std::endl;
     unsigned int index=0;
     while(index<returnList.size())
     {
-        //std::cout << "doFullSyncChecksumBase " << __FILE__ << ":" << __LINE__ << std::endl;
         const std::string &fileName=returnList.at(index);
-        if(regex_search(fileName,datapack_rightFileName) && !regex_search(fileName,excludePath))
+        if(regex_search(fileName,datapack_rightFileName) && (excludePathRegex==NULL || !regex_search(fileName,excludePath)))
         {
-            //std::cout << "doFullSyncChecksumBase " << __FILE__ << ":" << __LINE__ << std::endl;
             const std::string &suffix=CatchChallenger::FacilityLibGeneral::getSuffix(fileName);
             if(!suffix.empty() && extensionAllowed.find(suffix)!=extensionAllowed.cend())
             {
-                //std::cout << "doFullSyncChecksumBase " << __FILE__ << ":" << __LINE__ << std::endl;
                 std::string fullPathFileToOpen=datapackPath+fileName;
                 #ifdef __WIN32__
                 stringreplaceAll(fullPathFileToOpen,"/","\\");
                 #endif
                 fullDatapackChecksumReturn.datapackFilesList.push_back(fileName);
                 fullDatapackChecksumReturn.partialHashList.push_back(readCachePartialHash(fullPathFileToOpen));//use sb.st_mtime as big endian xxhash cache
+                FILE *file=fopen(fullPathFileToOpen.c_str(),"rb");
+                if(file!=NULL)
+                {
+                    const std::vector<char> &data=CatchChallenger::FacilityLibGeneral::readAllFileAndClose(file);
+                    hash.update(reinterpret_cast<const unsigned char *>(data.data()),data.size());
+                }
+                else
+                {
+                    std::cerr << "Unable to open the file to do the checksum: " << fullPathFileToOpen << ", errno: " << errno << std::endl;
+                    readFailed=true;
+                }
             }
         }
         index++;
     }
-    fullDatapackChecksumReturn.hash=doChecksumBase(datapackPath);
+    if(!readFailed)//empty hash = checksum failed, as doChecksumBase/Main/Sub()
+    {
+        fullDatapackChecksumReturn.hash.resize(CATCHCHALLENGER_HASH_SIZE);
+        hash.final(reinterpret_cast<unsigned char *>(fullDatapackChecksumReturn.hash.data()));
+    }
     return fullDatapackChecksumReturn;
+}
+
+DatapackChecksum::FullDatapackChecksumReturn DatapackChecksum::doFullSyncChecksumBase(const std::string &datapackPath)
+{
+    return doFullSyncChecksum(datapackPath,"^map[/\\\\]main[/\\\\]");
 }
 
 std::vector<char> DatapackChecksum::doChecksumMain(const std::string &datapackPath)
@@ -166,34 +189,7 @@ std::vector<char> DatapackChecksum::doChecksumMain(const std::string &datapackPa
 
 DatapackChecksum::FullDatapackChecksumReturn DatapackChecksum::doFullSyncChecksumMain(const std::string &datapackPath)
 {
-    DatapackChecksum::FullDatapackChecksumReturn fullDatapackChecksumReturn;
-    std::regex excludePath("^sub[/\\\\]");
-    const std::vector<std::string> &extensionAllowedList=stringsplit(CATCHCHALLENGER_EXTENSION_ALLOWED,';');
-    const std::unordered_set<std::string> extensionAllowed(extensionAllowedList.cbegin(),extensionAllowedList.cend());
-    std::regex datapack_rightFileName=std::regex(DATAPACK_FILE_REGEX);
-    std::vector<std::string> returnList=CatchChallenger::FacilityLibGeneral::listFolder(datapackPath);
-    std::sort(returnList.begin(),returnList.end());
-    unsigned int index=0;
-    while(index<returnList.size())
-    {
-        const std::string &fileName=returnList.at(index);
-        if(regex_search(fileName,datapack_rightFileName) && !regex_search(fileName,excludePath))
-        {
-            const std::string &suffix=CatchChallenger::FacilityLibGeneral::getSuffix(fileName);
-            if(!suffix.empty() && extensionAllowed.find(suffix)!=extensionAllowed.cend())
-            {
-                std::string fullPathFileToOpen=datapackPath+fileName;
-                #ifdef __WIN32__
-                stringreplaceAll(fullPathFileToOpen,"/","\\");
-                #endif
-                fullDatapackChecksumReturn.datapackFilesList.push_back(fileName);
-                fullDatapackChecksumReturn.partialHashList.push_back(readCachePartialHash(fullPathFileToOpen));//use sb.st_mtime as big endian xxhash cache
-            }
-        }
-        index++;
-    }
-    fullDatapackChecksumReturn.hash=doChecksumMain(datapackPath);
-    return fullDatapackChecksumReturn;
+    return doFullSyncChecksum(datapackPath,"^sub[/\\\\]");
 }
 
 std::vector<char> DatapackChecksum::doChecksumSub(const std::string &datapackPath)
@@ -245,33 +241,7 @@ std::vector<char> DatapackChecksum::doChecksumSub(const std::string &datapackPat
 
 DatapackChecksum::FullDatapackChecksumReturn DatapackChecksum::doFullSyncChecksumSub(const std::string &datapackPath)
 {
-    DatapackChecksum::FullDatapackChecksumReturn fullDatapackChecksumReturn;
-    const std::vector<std::string> &extensionAllowedList=stringsplit(CATCHCHALLENGER_EXTENSION_ALLOWED,';');
-    const std::unordered_set<std::string> extensionAllowed(extensionAllowedList.cbegin(),extensionAllowedList.cend());
-    std::regex datapack_rightFileName=std::regex(DATAPACK_FILE_REGEX);
-    std::vector<std::string> returnList=CatchChallenger::FacilityLibGeneral::listFolder(datapackPath);
-    std::sort(returnList.begin(),returnList.end());
-    unsigned int index=0;
-    while(index<returnList.size())
-    {
-        const std::string &fileName=returnList.at(index);
-        if(regex_search(fileName,datapack_rightFileName))
-        {
-            const std::string &suffix=CatchChallenger::FacilityLibGeneral::getSuffix(fileName);
-            if(!suffix.empty() && extensionAllowed.find(suffix)!=extensionAllowed.cend())
-            {
-                std::string fullPathFileToOpen=datapackPath+fileName;
-                #ifdef __WIN32__
-                stringreplaceAll(fullPathFileToOpen,"/","\\");
-                #endif
-                fullDatapackChecksumReturn.datapackFilesList.push_back(fileName);
-                fullDatapackChecksumReturn.partialHashList.push_back(readCachePartialHash(fullPathFileToOpen));//use sb.st_mtime as big endian xxhash cache
-            }
-        }
-        index++;
-    }
-    fullDatapackChecksumReturn.hash=doChecksumSub(datapackPath);
-    return fullDatapackChecksumReturn;
+    return doFullSyncChecksum(datapackPath,NULL);
 }
 
 int64_t DatapackChecksum::readFileMDateTime(const std::string &file)

@@ -119,6 +119,12 @@ BACKEND_PORT = 61918   # backend listen
 GATEWAY_PORT = 61919   # gateway listen (client connects here)
 NGINX_PORT   = 8765    # nginx listen (datapack mirror)
 
+# Where the client keeps the datapack synced from host:port (+ its "-cache" HPS
+# binary cache). One dir for every case: all of them reach the gateway port.
+CLIENT_CACHE_DIR = os.path.join(os.path.expanduser(_config["paths"]["client_datapack_cache"]),
+                                f"argument-{BACKEND_HOST}-{GATEWAY_PORT}")
+CLIENT_CACHE_BIN = CLIENT_CACHE_DIR + "-cache"
+
 # nginx + www staging live in tmpfs so we leave nothing on disk
 from test_config import TMPFS_ROOT
 NGINX_PREFIX = os.path.join(TMPFS_ROOT, "cc-nginx-gateway")
@@ -141,6 +147,14 @@ SERVER_READY_TIMEOUT  = 30
 # CLIENT_TIMEOUT is the per-case client→map cap. CC_GW_CLIENT_TIMEOUT overrides it
 # for diagnosis only (distinguish a slow-but-working sync from a true hang); the
 # default 30 s is the operator policy and what the real run uses.
+# Where a project-datapack case spends its time (measured 2026-12-14, host load
+# ~15): the gateway restarts per case and, under memcheck, hashes its datapack
+# (base then main/sub, one pass each since DatapackChecksum::doFullSyncChecksum())
+# ~8 s; client start + map load ~6 s; a full protocol download from an empty
+# client cache adds ~9 s. => 14.5 s per case, 23.7 s for the first (empty cache).
+# Before the one-pass checksum these were 22 s / 31 s and the first case failed.
+# A case near the cap is slow work to profile (gateway trace timestamps), not
+# a reason to raise the cap.
 CLIENT_TIMEOUT        = int(os.environ.get("CC_GW_CLIENT_TIMEOUT", "30"))
 NGINX_READY_TIMEOUT   = 5
 
@@ -575,6 +589,26 @@ def stage_gateway_datapack(datapack_src):
         except OSError:
             shutil.rmtree(link, ignore_errors=True)
     shutil.copytree(datapack_src, link, symlinks=False)
+
+
+def reset_client_datapack_cache():
+    """Start the client from an EMPTY datapack cache when the case's datapack
+    is not the previous case's one.
+
+    Without it the first case of a datapack inherits whatever the client cache
+    held: the previous datapack (an external one is ~12k files, the sync must
+    list, compare and delete all of it through the valgrind'ed gateway: 47.6 s,
+    over the 30 s cap) or a leftover of an older run (then the case passes or
+    fails depending on the host's history). Emptied, the first case always does
+    the full protocol download through the gateway (23.7 s, see CLIENT_TIMEOUT),
+    which is the gateway path worth covering. A partially wrong local datapack
+    is covered by testinghttp.py (partial cache). The stored DatapackHash*
+    settings need no reset: the client ignores them for an empty datapack dir
+    (BaseWindow::logged, Api_client_real::sendDatapackContentMainSub)."""
+    for path in (CLIENT_CACHE_DIR, CLIENT_CACHE_BIN):
+        if os.path.isdir(path):
+            shutil.rmtree(path)
+            log_info(f"client datapack cache removed: {path}")
 
 
 def reset_backend_state():
@@ -1062,6 +1096,7 @@ def main():
     # 3. Execute every (datapack, mc, sc, dest_http, gw_http, minimize).
     pi = 0
     reused_qn_checked = False
+    client_cache_datapack = None   # datapack the client cache holds, None = unknown
     while pi < len(plan):
         dp, mc, sc, dest_http, gw_http, minimize = plan[pi]
         pi += 1
@@ -1083,6 +1118,9 @@ def main():
         # client hangs waiting for content that never arrives.
         stage_gateway_datapack(dp)
         reset_backend_state()
+        if client_cache_datapack != dp:
+            reset_client_datapack_cache()
+            client_cache_datapack = dp
 
         # nginx www = symlink to the active datapack.
         stage_nginx_www(os.path.join(SERVER_BUILD, "datapack"))

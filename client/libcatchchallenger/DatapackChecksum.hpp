@@ -25,6 +25,7 @@ public:
     static FullDatapackChecksumReturn doFullSyncChecksumMain(const std::string &datapackPath);
     static FullDatapackChecksumReturn doFullSyncChecksumSub(const std::string &datapackPath);
 
+    static FullDatapackChecksumReturn doFullSyncChecksum(const std::string &datapackPath,const char * const excludePathRegex);
     static int64_t readFileMDateTime(const std::string &file);
     static uint32_t readCachePartialHash(const std::string &file);
     static bool writeFileMDateTime(const std::string &file,const int64_t &date);
