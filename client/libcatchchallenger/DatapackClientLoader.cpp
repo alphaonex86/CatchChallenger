@@ -211,7 +211,7 @@ bool DatapackClientLoader::parseDatapackMainSub(const std::string &mainDatapackC
 
     inProgress=false;
 
-    emitdatapackParsedMainSub();
+    //emitdatapackParsedMainSub() is done by the child class once its own part is finished, as for parseDatapack()
     return true;
 }
 

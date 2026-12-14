@@ -32,6 +32,7 @@ DatapackChecksum::~DatapackChecksum()
 
 std::vector<char> DatapackChecksum::doChecksumBase(const std::string &datapackPath)
 {
+    std::cout << "DatapackChecksum::doChecksumBase(" << datapackPath << ")" << std::endl;
     CatchChallenger::Hash hash;
     {
         std::regex excludePath("^map[/\\\\]main[/\\\\]");
@@ -116,6 +117,7 @@ DatapackChecksum::FullDatapackChecksumReturn DatapackChecksum::doFullSyncChecksu
 
 std::vector<char> DatapackChecksum::doChecksumMain(const std::string &datapackPath)
 {
+    std::cout << "DatapackChecksum::doChecksumMain(" << datapackPath << ")" << std::endl;
     CatchChallenger::Hash hash;
     {
         std::regex excludePath("^sub[/\\\\]");
@@ -196,6 +198,7 @@ DatapackChecksum::FullDatapackChecksumReturn DatapackChecksum::doFullSyncChecksu
 
 std::vector<char> DatapackChecksum::doChecksumSub(const std::string &datapackPath)
 {
+    std::cout << "DatapackChecksum::doChecksumSub(" << datapackPath << ")" << std::endl;
     CatchChallenger::Hash hash;
     {
         const std::vector<std::string> &extensionAllowedList=stringsplit(CATCHCHALLENGER_EXTENSION_ALLOWED,';');

@@ -967,7 +967,8 @@ def main():
     checks_per_case = ["server_start", "client",
                        "mirror_base", "mirror_server",
                        "datapack_base_match", "datapack_main_match"]
-    extra_same_case = ["initial_populate"]
+    extra_same_case = ["initial_populate", "mainsub_notified_once",
+                       "checksum_computed", "checksum_not_computed"]
     forged_mirror_case = ["server_start", "refused", "resync", "datapack_base_match"]
     gateway_case = ["server_start", "gateway_start", "client", "datapack_base_match",
                     "datapack_main_match", "gateway_start", "client_dropped", "refused"]
@@ -1082,6 +1083,34 @@ def main():
     mirror_base_empty = "CommonSettingsCommon::commonSettingsCommon.httpDatapackMirrorBase is now: \n"
     mirror_server_empty = "CommonSettingsServer::commonSettingsServer.httpDatapackMirrorServer is now: \n"
 
+    def check_mainsub_notified_once(label, client_out):
+        """The UI must be told ONCE that the main/sub datapack is parsed, and only
+        when the loader has finished: told earlier it loads the player on a map
+        list still empty and never reaches the map (seen with a big datapack)."""
+        lines = client_out.splitlines()
+        logged = [i for i, l in enumerate(lines) if "is logged, cash:" in l]
+        parsed = [i for i, l in enumerate(lines) if "parseDatapackMainSub took" in l]
+        name = f"{label}: main/sub parsed notified once, after the parse"
+        if len(parsed) != 1 or len(logged) != 1:
+            log_fail(name, f"{len(parsed)} parse end, {len(logged)} notification(s)")
+        elif logged[0] < parsed[0]:
+            log_fail(name, "notified before the end of the parse")
+        else:
+            log_pass(name)
+
+    checksum_marker = "DatapackChecksum::doChecksum"
+
+    def check_checksum_computed(label, client_out, expected):
+        """expected=True: a datapack came from the mirror, it must be hashed.
+        expected=False: reconnect to an unchanged server, the stored hash (written
+        only once verified) equals the server one, nothing may be hashed again."""
+        computed = checksum_marker in client_out
+        name = f"{label}: datapack checksum " + ("computed" if expected else "not computed")
+        if computed == expected:
+            log_pass(name)
+        else:
+            log_fail(name, "computed" if computed else "never computed")
+
     def check_http_markers(label, client_out):
         if mirror_base_empty in client_out:
             log_fail(f"{label}: mirror base",
@@ -1130,6 +1159,8 @@ def main():
                                 "case3: empty cache",
                                 success_marker="MapVisualiserPlayer::mapDisplayedSlot()")
     check_http_markers("case3", client_out)
+    check_mainsub_notified_once("case3", client_out)
+    check_checksum_computed("case3", client_out, True)
     check_datapack_match("case3", server_datapack, CLIENT_CACHE_DIR)
     check_datapack_main_match("case3", server_datapack, CLIENT_CACHE_DIR, mc_name)
     stop_server()
@@ -1185,6 +1216,7 @@ def main():
                                 "case1: same datapack",
                                 success_marker="MapVisualiserPlayer::mapDisplayedSlot()")
     check_http_markers("case1", client_out)
+    check_checksum_computed("case1", client_out, False)
     check_datapack_match("case1", server_datapack, CLIENT_CACHE_DIR)
     check_datapack_main_match("case1", server_datapack, CLIENT_CACHE_DIR, mc_name)
     stop_server()
