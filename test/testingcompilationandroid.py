@@ -375,15 +375,27 @@ def ensure_gradle_offline(gradle_user_home):
     except OSError:
         return
     script = os.path.join(init_d, "cc-force-offline.gradle")
-    content = ("// written by testingcompilationandroid.py: this box must never\n"
-               "// reach the network during a build (deps are pre-cached).\n"
-               "gradle.startParameter.offline = true\n")
+    content = ("// written by testingcompilationandroid.py: offline unless the\n"
+               "// cache misses a dependency (CC_GRADLE_ONLINE=1 refills it).\n"
+               "if (System.getenv('CC_GRADLE_ONLINE') != '1') gradle.startParameter.offline = true\n"
+               "// gradle's 30-day auto cleanup would wipe the offline cache\n"
+               "beforeSettings { it.caches { cleanup = Cleanup.DISABLED } }\n")
     try:
         if not os.path.isfile(script) or open(script).read() != content:
             with open(script, "w") as f:
                 f.write(content)
     except OSError:
         pass
+
+
+def run_gradle_deploy(args, cwd, env):
+    """androiddeployqt --gradle offline; on a gradle cache miss (cache wiped or a
+    new dependency) retry once online, which refills ~/.gradle for next time."""
+    rc, out = run_cmd(args, cwd, env=env)
+    if rc != 0 and "No cached version available for offline mode" in out:
+        log_info("gradle cache misses dependencies, retrying online to refill it")
+        rc, out = run_cmd(args, cwd, env=dict(env, CC_GRADLE_ONLINE="1"))
+    return rc, out
 
 
 def android_env():
@@ -718,9 +730,9 @@ def build_android_apk(pro_file, build_dir, label):
     # failing to produce either surfaces real packaging regressions
     # instead of half-passing.
     log_info(f"androiddeployqt --apk --output {install_root}")
-    rc, out = run_cmd([androiddeployqt, "--input", deploy_json,
-                       "--output", install_root, "--apk", "--gradle"],
-                      build_dir, env=env)
+    rc, out = run_gradle_deploy([androiddeployqt, "--input", deploy_json,
+                                 "--output", install_root, "--apk", "--gradle"],
+                                build_dir, env)
     if rc != 0:
         log_fail(name, f"androiddeployqt --apk failed (rc={rc})")
         if out.strip():
@@ -737,9 +749,9 @@ def build_android_apk(pro_file, build_dir, label):
     apk_dst_path = os.path.join(ANDROID_APK_DIR, label + ".apk")
     shutil.copy2(apk_src, apk_dst_path)
     log_info(f"androiddeployqt --aab --output {install_root}")
-    rc, out = run_cmd([androiddeployqt, "--input", deploy_json,
-                       "--output", install_root, "--aab", "--gradle"],
-                      build_dir, env=env)
+    rc, out = run_gradle_deploy([androiddeployqt, "--input", deploy_json,
+                                 "--output", install_root, "--aab", "--gradle"],
+                                build_dir, env)
     if rc != 0:
         log_fail(name, f"androiddeployqt --aab failed (rc={rc})")
         if out.strip():
