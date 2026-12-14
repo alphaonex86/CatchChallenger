@@ -419,13 +419,7 @@ void BaseWindow::haveTheDatapack()
     if(haveDatapack)
         return;
     haveDatapack=true;
-    settings.setValue("DatapackHashBase-"+QString::fromStdString(client->datapackPathBase()),
-                      QString(QByteArray(
-                          CommonSettingsCommon::commonSettingsCommon.datapackHashBase.data(),
-                          static_cast<int>(CommonSettingsCommon::commonSettingsCommon.datapackHashBase.size())
-                                  ).toHex())
-                      );
-
+    //DatapackHashBase is stored by QtDatapackClientLoader, only once verified
     if(client!=NULL)
         emit parseDatapack(client->datapackPathBase());
 }
@@ -449,19 +443,7 @@ void BaseWindow::haveTheDatapackMainSub()
     if(haveDatapackMainSub)
         return;
     haveDatapackMainSub=true;
-    settings.setValue("DatapackHashMain-"+QString::fromStdString(client->datapackPathMain()),
-                      QString(QByteArray(
-                          CommonSettingsServer::commonSettingsServer.datapackHashServerMain.data(),
-                          static_cast<int>(CommonSettingsServer::commonSettingsServer.datapackHashServerMain.size())
-                                  ).toHex())
-                      );
-    settings.setValue("DatapackHashSub-"+QString::fromStdString(client->datapackPathSub()),
-                      QString(QByteArray(
-                          CommonSettingsServer::commonSettingsServer.datapackHashServerSub.data(),
-                          static_cast<int>(CommonSettingsServer::commonSettingsServer.datapackHashServerSub.size())
-                                  ).toHex())
-                      );
-
+    //DatapackHashMain/Sub are stored by QtDatapackClientLoader, only once verified
     if(client!=NULL)
         emit parseDatapackMainSub(client->mainDatapackCode(),client->subDatapackCode());
 }

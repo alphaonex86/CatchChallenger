@@ -4,6 +4,7 @@
 #include "../../general/base/CommonDatapack.hpp"
 #include "../../general/base/CommonDatapackServerSpec.hpp"
 #include "../../general/base/CommonSettingsCommon.hpp"
+#include "../../general/base/CommonSettingsServer.hpp"
 #include "../../general/base/FacilityLibGeneral.hpp"
 #include "../../general/base/customtinyxml2.hpp"
 #include <tileset.h>
@@ -121,18 +122,24 @@ void QtDatapackClientLoader::parseDatapack(const std::string &datapackPath)
         //remove cache if the hash it was built for differs from current server hash
         if(!cachepath.empty() && !CommonSettingsCommon::commonSettingsCommon.datapackHashBase.empty())
         {
+            const std::string serverHash(CommonSettingsCommon::commonSettingsCommon.datapackHashBase.begin(),
+                                         CommonSettingsCommon::commonSettingsCommon.datapackHashBase.end());
             const QString cacheHashKey=QStringLiteral("DatapackCacheHashBase-")+QString::fromStdString(datapackPath);
             if(Settings::settings->contains(cacheHashKey))
             {
                 const QByteArray &data=QByteArray::fromHex(Settings::settings->value(cacheHashKey).toString().toUtf8());
                 const std::string cacheBuiltHash=std::string(data.constData(),data.size());
-                const std::string serverHash(CommonSettingsCommon::commonSettingsCommon.datapackHashBase.begin(),
-                                             CommonSettingsCommon::commonSettingsCommon.datapackHashBase.end());
                 if(cacheBuiltHash!=serverHash)
                 {
                     std::cout << "datapack base cache removed, cache hash != server hash" << std::endl;
                     ::unlink(cachepath.c_str());
                 }
+            }
+            //the datapack on disk is not verified yet: load it from the files, where it's verified
+            if(hash!=serverHash)
+            {
+                std::cout << "datapack base cache removed, datapack not verified against the server hash" << std::endl;
+                ::unlink(cachepath.c_str());
             }
         }
 
@@ -199,7 +206,8 @@ void QtDatapackClientLoader::parseDatapack(const std::string &datapackPath)
         {
         #endif
 
-        DatapackClientLoader::parseDatapack(datapackPath,hash,Language::language.getLanguage().toStdString());
+        if(!DatapackClientLoader::parseDatapack(datapackPath,hash,Language::language.getLanguage().toStdString()))
+            return;//checksum error emitted: nothing parsed, no binary cache, no stored hash
         parseMonstersExtra();
         parseBuffExtra();
 
@@ -245,6 +253,10 @@ void QtDatapackClientLoader::parseDatapack(const std::string &datapackPath)
         }
 
     #endif
+
+    if(CatchChallenger::CommonDatapack::commonDatapack.get_monsters_size()>0)
+        storeVerifiedHash(QStringLiteral("DatapackHashBase-")+QString::fromStdString(datapackPath),
+                          CommonSettingsCommon::commonSettingsCommon.datapackHashBase);
 
     parsePlantsExtra();
 
@@ -370,7 +382,8 @@ void QtDatapackClientLoader::parseDatapackMainSub(const std::string &mainDatapac
         Settings::settings->remove("DatapackHashSub-"+QString::fromStdString(datapackPathSub));
         hashSub.clear();
     }
-    DatapackClientLoader::parseDatapackMainSub(mainDatapackCode,subDatapackCode,hashMain,hashSub);
+    if(!DatapackClientLoader::parseDatapackMainSub(mainDatapackCode,subDatapackCode,hashMain,hashSub))
+        return;//checksum error emitted: nothing parsed, no stored hash
     if(mDefaultInventoryImage==NULL)
         mDefaultInventoryImage=new QPixmap(QStringLiteral(":/CC/images/inventory/unknown-object.png"));
     CatchChallenger::CommonDatapackServerSpec::commonDatapackServerSpec.parseDatapackAfterZoneAndMap(
@@ -392,9 +405,24 @@ void QtDatapackClientLoader::parseDatapackMainSub(const std::string &mainDatapac
                  "(" << mainDatapackCode << "," << subDatapackCode << ")" << std::endl;
     parseTileset();
 
+    storeVerifiedHash(QStringLiteral("DatapackHashMain-")+QString::fromStdString(datapackPathMain),
+                      CommonSettingsServer::commonSettingsServer.datapackHashServerMain);
+    if(!subDatapackCode.empty())
+        storeVerifiedHash(QStringLiteral("DatapackHashSub-")+QString::fromStdString(datapackPathSub),
+                          CommonSettingsServer::commonSettingsServer.datapackHashServerSub);
+
     inProgress=false;
 
     emit datapackParsedMainSub();
+}
+
+/* The ONLY writer of DatapackHash*: called once the datapack on disk is known to be the server one
+ * (verified against the server hash, or received from the server itself when there is no mirror).
+ * A stored hash equal to the server hash then means "nothing to download, nothing to verify again" */
+void QtDatapackClientLoader::storeVerifiedHash(const QString &settingsKey,const std::vector<char> &serverHash)
+{
+    if(serverHash.size()==CATCHCHALLENGER_HASH_SIZE)
+        Settings::settings->setValue(settingsKey,QString(QByteArray(serverHash.data(),static_cast<int>(serverHash.size())).toHex()));
 }
 
 void QtDatapackClientLoader::emitdatapackParsed()

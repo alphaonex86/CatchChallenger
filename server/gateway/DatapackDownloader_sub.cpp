@@ -194,6 +194,15 @@ bool DatapackDownloaderMainSub::getHttpFileSub(const std::string &url, const std
 
 void DatapackDownloaderMainSub::datapackDownloadFinishedSub()
 {
+    //same rule as datapackDownloadFinishedBase(): called only after a download from the mirror, verify it
+    hashSub=CatchChallenger::DatapackChecksum::doChecksumSub(mDatapackSub);
+    if(hashSub!=sendedHashSub)
+    {
+        std::cerr << "Datapack sub from the mirror is corrupted, hash local: " << binarytoHexa(hashSub)
+                  << ", hash on server: " << binarytoHexa(sendedHashSub) << std::endl;
+        datapackDownloadError();
+        return;
+    }
     haveTheDatapackMainSub();
     resetAll();
 }
@@ -216,7 +225,8 @@ void DatapackDownloaderMainSub::datapackChecksumDoneSub(const std::vector<std::s
     if(!datapackFilesListSub.empty() && hash==sendedHashSub)
     {
         std::cout << "Datapack is not empty and get nothing from serveur because the local datapack hash match with the remote" << std::endl;
-        datapackDownloadFinishedSub();
+        haveTheDatapackMainSub();
+        resetAll();
         return;
     }
 

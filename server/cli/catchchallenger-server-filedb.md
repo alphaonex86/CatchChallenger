@@ -8,7 +8,7 @@ to compil server in this mode, you can use catchchallenger-server-filedb.pro
     common/dictionary_skin         skin name ↔ db id - RAW format [8Bits string size + string content) * count, this allow just append new entry at the end of the file and imply the file will grow]
     common/dictionary_starter         skin name ↔ db id - RAW format [8Bits string size + string content) * count, this allow just append new entry at the end of the file and imply the file will grow]
     login/                                                                                                                                                                                   
-      {SHA224_HEX}     login hash → password hash + account_id - HPS format                                                                                                                
+      {BLAKE3_HEX}     login hash → password hash + account_id - HPS format                                                                                                               
     common/accounts/                                                                                                                                                                                
       {ACCOUNT_ID}     account_id → vector<CharacterEntry> - HPS format                                                                                                                    
     common/characters/
@@ -26,7 +26,7 @@ to compil server in this mode, you can use catchchallenger-server-filedb.pro
     server/zone/
       {ZONE_NAME}      zone name hex → clan owner id (uint32_t) - raw binary
 
-  - login/: Keyed by SHA224 hex of the login name. Each file stores the password hash and the numeric account_id it maps to.
+  - login/: Keyed by blake3 (32-byte) hex of the login name. Each file stores the password hash and the numeric account_id it maps to.
   - common/accounts/: Keyed by numeric account_id. Each file stores the character list (id, pseudo, skin, playtime, etc.) for that account.
   - common/characters/: Keyed by hex-encoded character pseudo. Non-map-linked character state (inventory, monsters, position, fight engine, …).
   - server/characters/: Same key, map-linked state (mapData per map_db_id + quests). Written/read in lock-step with characters/.

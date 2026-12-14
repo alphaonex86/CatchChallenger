@@ -362,6 +362,16 @@ bool DatapackDownloaderBase::getHttpFileBase(const std::string &url, const std::
 void DatapackDownloaderBase::datapackDownloadFinishedBase()
 {
     std::cout << "DatapackDownloaderBase::datapackDownloadFinishedBase()" << std::endl;
+    /* called only after a download from the mirror (tar or file by file): the mirror is not trusted
+     * and this datapack is served again to the clients, it must be the one of the game server */
+    hashBase=CatchChallenger::DatapackChecksum::doChecksumBase(mDatapackBase);
+    if(hashBase!=sendedHashBase)
+    {
+        std::cerr << "Datapack base from the mirror is corrupted, hash local: " << binarytoHexa(hashBase)
+                  << ", hash on server: " << binarytoHexa(sendedHashBase) << std::endl;
+        datapackDownloadError();
+        return;
+    }
     haveTheDatapack();
 }
 
@@ -388,7 +398,7 @@ void DatapackDownloaderBase::datapackChecksumDoneBase(const std::vector<std::str
     if(!datapackFilesListBase.empty() && hash==sendedHashBase)
     {
         std::cout << "Datapack is not empty and get nothing from serveur because the local datapack hash match with the remote" << std::endl;
-        datapackDownloadFinishedBase();
+        haveTheDatapack();
         return;
     }
 

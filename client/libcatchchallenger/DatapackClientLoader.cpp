@@ -51,32 +51,29 @@ bool DatapackClientLoader::isParsingDatapack() const
     return inProgress;
 }
 
-void DatapackClientLoader::parseDatapack(const std::string &datapackPath,const std::string &cacheHash,const std::string &language)
+bool DatapackClientLoader::parseDatapack(const std::string &datapackPath,const std::string &cacheHash,const std::string &language)
 {
     (void)language;
     if(inProgress)
     {
         std::cerr << "already in progress" << std::endl;
-        return;
+        return false;
     }
 
     if(!CommonSettingsCommon::commonSettingsCommon.httpDatapackMirrorBase.empty())
     {
-        std::vector<char> hash;
-        if(!cacheHash.empty())
-        {
-            hash=std::vector<char>(cacheHash.begin(),cacheHash.end());
-            if(hash.size()!=CATCHCHALLENGER_HASH_SIZE)
-                hash=CatchChallenger::DatapackChecksum::doChecksumBase(datapackPath);
-        }
-        else
+        /* cacheHash is stored only after the files on disk have been verified:
+         * equal to the server hash, the datapack was not touched since, don't hash it again.
+         * Else something was downloaded from the (untrusted) mirror: verify it */
+        std::vector<char> hash(cacheHash.begin(),cacheHash.end());
+        if(hash!=CommonSettingsCommon::commonSettingsCommon.datapackHashBase)
             hash=CatchChallenger::DatapackChecksum::doChecksumBase(datapackPath);
         if(hash.empty())
         {
             std::cerr << "DatapackClientLoader::parseDatapack(): hash is empty" << std::endl;
             emitdatapackChecksumError();
             inProgress=false;
-            return;
+            return false;
         }
 
         if(CommonSettingsCommon::commonSettingsCommon.datapackHashBase.size()!=CATCHCHALLENGER_HASH_SIZE)
@@ -86,7 +83,7 @@ void DatapackClientLoader::parseDatapack(const std::string &datapackPath,const s
             emitdatapackChecksumError();
             inProgress=false;
             abort();
-            return;
+            return false;
         }
         if(hash.size()!=CATCHCHALLENGER_HASH_SIZE)
         {
@@ -95,7 +92,7 @@ void DatapackClientLoader::parseDatapack(const std::string &datapackPath,const s
             emitdatapackChecksumError();
             inProgress=false;
             abort();
-            return;
+            return false;
         }
 
         if(CommonSettingsCommon::commonSettingsCommon.datapackHashBase!=hash)
@@ -105,7 +102,7 @@ void DatapackClientLoader::parseDatapack(const std::string &datapackPath,const s
                       << binarytoHexa(hash) << std::endl;
             emitdatapackChecksumError();
             inProgress=false;
-            return;
+            return false;
         }
     }
 
@@ -137,9 +134,10 @@ void DatapackClientLoader::parseDatapack(const std::string &datapackPath,const s
     /*do into child class
      * inProgress=false;
     emitdatapackParsed();*/
+    return true;
 }
 
-void DatapackClientLoader::parseDatapackMainSub(const std::string &mainDatapackCode, const std::string &subDatapackCode, const std::string &cacheHashMain, const std::string &cacheHashBase)
+bool DatapackClientLoader::parseDatapackMainSub(const std::string &mainDatapackCode, const std::string &subDatapackCode, const std::string &cacheHashMain, const std::string &cacheHashSub)
 {
     DatapackClientLoader::text_DATAPACK_BASE_PATH_MAPMAIN=DATAPACK_BASE_PATH_MAPMAIN+mainDatapackCode+"/";
     DatapackClientLoader::text_DATAPACK_BASE_PATH_MAPSUB=DATAPACK_BASE_PATH_MAPSUB1+mainDatapackCode+DATAPACK_BASE_PATH_MAPSUB2+subDatapackCode+"/";
@@ -147,7 +145,7 @@ void DatapackClientLoader::parseDatapackMainSub(const std::string &mainDatapackC
     if(inProgress)
     {
         std::cerr << "already in progress" << std::endl;
-        return;
+        return false;
     }
     inProgress=true;
     this->mainDatapackCode=mainDatapackCode;
@@ -156,17 +154,16 @@ void DatapackClientLoader::parseDatapackMainSub(const std::string &mainDatapackC
     if(!CommonSettingsServer::commonSettingsServer.httpDatapackMirrorServer.empty())
     {
         {
-            std::vector<char> hash;
-            if(!cacheHashMain.empty())
-                hash=std::vector<char>(cacheHashMain.begin(),cacheHashMain.end());
-            else
+            //same rule as the base: a stored hash is trusted only when equal to the server hash
+            std::vector<char> hash(cacheHashMain.begin(),cacheHashMain.end());
+            if(hash!=CommonSettingsServer::commonSettingsServer.datapackHashServerMain)
                 hash=CatchChallenger::DatapackChecksum::doChecksumMain((datapackPath+DatapackClientLoader::text_DATAPACK_BASE_PATH_MAPMAIN));
             if(hash.empty())
             {
                 std::cerr << "DatapackClientLoader::parseDatapackMainSub(): hash is empty" << std::endl;
                 emitdatapackChecksumError();
                 inProgress=false;
-                return;
+                return false;
             }
 
             if(CommonSettingsServer::commonSettingsServer.datapackHashServerMain!=hash)
@@ -176,15 +173,13 @@ void DatapackClientLoader::parseDatapackMainSub(const std::string &mainDatapackC
                            << binarytoHexa(hash) << std::endl;
                 emitdatapackChecksumError();
                 inProgress=false;
-                return;
+                return false;
             }
         }
         if(!CommonSettingsServer::commonSettingsServer.subDatapackCode.empty())
         {
-            std::vector<char> hash;
-            if(!cacheHashBase.empty())
-                hash=std::vector<char>(cacheHashBase.begin(),cacheHashBase.end());
-            else
+            std::vector<char> hash(cacheHashSub.begin(),cacheHashSub.end());
+            if(hash!=CommonSettingsServer::commonSettingsServer.datapackHashServerSub)
                 hash=CatchChallenger::DatapackChecksum::doChecksumSub(
                             (datapackPath+DatapackClientLoader::text_DATAPACK_BASE_PATH_MAPSUB));
             if(hash.empty())
@@ -192,7 +187,7 @@ void DatapackClientLoader::parseDatapackMainSub(const std::string &mainDatapackC
                 std::cerr << "DatapackClientLoader::parseDatapackSub(): hash is empty" << std::endl;
                 emitdatapackChecksumError();
                 inProgress=false;
-                return;
+                return false;
             }
 
             if(CommonSettingsServer::commonSettingsServer.datapackHashServerSub!=hash)
@@ -202,7 +197,7 @@ void DatapackClientLoader::parseDatapackMainSub(const std::string &mainDatapackC
                           << binarytoHexa(hash) << std::endl;
                 emitdatapackChecksumError();
                 inProgress=false;
-                return;
+                return false;
             }
         }
     }
@@ -217,6 +212,7 @@ void DatapackClientLoader::parseDatapackMainSub(const std::string &mainDatapackC
     inProgress=false;
 
     emitdatapackParsedMainSub();
+    return true;
 }
 
 std::string DatapackClientLoader::getDatapackPath() const

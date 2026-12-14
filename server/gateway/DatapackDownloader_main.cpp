@@ -603,7 +603,7 @@ void DatapackDownloaderMainSub::decodedIsFinishMain(const std::vector<char> &raw
                 index++;
             }
             wait_datapack_content_main=false;
-            checkIfContinueOrFinished();
+            datapackDownloadFinishedMain();
         }
         else
             test_mirror_main();
@@ -973,7 +973,7 @@ void DatapackDownloaderMainSub::httpFinishedForDatapackListMain(const std::vecto
                 std::cerr << "Error, no valid content: correctContent==0\n" << stringimplode(content,'\n') << std::endl;
                 return;
             }
-            checkIfContinueOrFinished();
+            datapackDownloadFinishedMain();
         }
     }
 }

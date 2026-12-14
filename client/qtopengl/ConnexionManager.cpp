@@ -637,19 +637,7 @@ void ConnexionManager::haveTheDatapack()
     if(haveDatapack)
         return;
     haveDatapack=true;
-    {
-        const QDir monstersDir(QString::fromStdString(client->datapackPathBase()+"monsters/"));
-        if(monstersDir.exists() && !monstersDir.entryList(QDir::Files|QDir::NoDotAndDotDot).isEmpty())
-            Settings::settings->setValue("DatapackHashBase-"+QString::fromStdString(client->datapackPathBase()),
-                          QString(QByteArray(
-                              CommonSettingsCommon::commonSettingsCommon.datapackHashBase.data(),
-                              static_cast<int>(CommonSettingsCommon::commonSettingsCommon.datapackHashBase.size())
-                                      ).toHex())
-                          );
-        else
-            std::cerr << "monsters/ directory missing or empty, not saving DatapackHashBase" << std::endl;
-    }
-
+    //DatapackHashBase is stored by QtDatapackClientLoader, only once verified
     if(client!=NULL)
         emit parseDatapack(client->datapackPathBase());
 }
@@ -662,19 +650,7 @@ void ConnexionManager::haveTheDatapackMainSub()
     if(haveDatapackMainSub)
         return;
     haveDatapackMainSub=true;
-    Settings::settings->setValue("DatapackHashMain-"+QString::fromStdString(client->datapackPathMain()),
-                      QString(QByteArray(
-                          CommonSettingsServer::commonSettingsServer.datapackHashServerMain.data(),
-                          static_cast<int>(CommonSettingsServer::commonSettingsServer.datapackHashServerMain.size())
-                                  ).toHex())
-                      );
-    Settings::settings->setValue("DatapackHashSub-"+QString::fromStdString(client->datapackPathSub()),
-                      QString(QByteArray(
-                          CommonSettingsServer::commonSettingsServer.datapackHashServerSub.data(),
-                          static_cast<int>(CommonSettingsServer::commonSettingsServer.datapackHashServerSub.size())
-                                  ).toHex())
-                      );
-
+    //DatapackHashMain/Sub are stored by QtDatapackClientLoader, only once verified
     if(client!=NULL)
         emit parseDatapackMainSub(client->mainDatapackCode(),client->subDatapackCode());
 }

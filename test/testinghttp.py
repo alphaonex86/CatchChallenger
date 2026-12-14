@@ -23,6 +23,7 @@ sys.dont_write_bytecode = True
 
 
 import os, sys, signal, subprocess, threading, multiprocessing, json, shutil, re, time
+import io, tarfile, tempfile, functools, http.server
 import diagnostic
 import build_paths
 from cmd_helpers import (clamp_local, assert_port_or_fail,
@@ -83,6 +84,14 @@ CLIENT_CPU_PRO     = os.path.join(ROOT, "client/qtcpu800x600/qtcpu800x600.pro")
 # collide with the regular build's object files.
 CLIENT_CPU_BUILD   = build_paths.build_path("client/qtcpu800x600/build/testing-cpu" + _DIAG_SUFFIX)
 CLIENT_CPU_BIN     = "catchchallenger"
+
+# gateway between the client and the server, syncing its own datapack from the mirror
+GATEWAY_PRO        = os.path.join(ROOT, "server/gateway/gateway.pro")
+GATEWAY_BUILD      = build_paths.build_path("server/gateway/build/testing-http-gateway" + _DIAG_SUFFIX)
+GATEWAY_BIN        = "catchchallenger-gateway"
+GATEWAY_PORT       = 61923
+GATEWAY_DATAPACK   = os.path.join(GATEWAY_BUILD, "datapack")
+cleanup_helpers.register_build_dir(GATEWAY_BUILD)
 
 # Neither SERVER_BUILD (= testing-filedb) nor CLIENT_CPU_BUILD
 # (= testing-cpu) is registered for atexit cleanup — both are
@@ -389,6 +398,44 @@ def clear_client_bin_cache():
         shutil.rmtree(CLIENT_CACHE_BIN)
         log_info(f"cleared client binary cache: {CLIENT_CACHE_BIN}")
 
+def forge_mirror_base_archive(archive):
+    """Replace the mirror's base archive by a VALID one holding one altered
+    file, as a compromised mirror would serve it. Returns the original bytes
+    (to write back), or None when the archive could not be forged."""
+    with open(archive, "rb") as f:
+        original = f.read()
+    with tempfile.TemporaryDirectory() as tmp:
+        plain = os.path.join(tmp, "orig.tar")
+        forged = os.path.join(tmp, "forged.tar")
+        rc, out = run_cmd(["zstd", "-d", "-f", "-o", plain, archive], tmp, timeout=120)
+        if rc != 0:
+            log_info(f"forge: zstd -d failed rc={rc}: {out.strip()[-200:]}")
+            return None
+        altered = None
+        with tarfile.open(plain) as src, \
+                tarfile.open(forged, "w", format=tarfile.USTAR_FORMAT) as dst:
+            for member in src:
+                data = None
+                if member.isfile():
+                    data = src.extractfile(member).read()
+                    if altered is None and member.name.endswith("informations.xml"):
+                        data += b"\n<!-- altered by the mirror -->\n"
+                        member.size = len(data)
+                        altered = member.name
+                dst.addfile(member, io.BytesIO(data) if data is not None else None)
+        if altered is None:
+            log_info("forge: informations.xml not found in the base archive")
+            return None
+        # zstd from a real file: the frame carries the content size TarDecode needs
+        rc, out = run_cmd(["zstd", "-f", "-o", archive, forged], tmp, timeout=120)
+        if rc != 0:
+            log_info(f"forge: zstd failed rc={rc}: {out.strip()[-200:]}")
+            with open(archive, "wb") as f:
+                f.write(original)
+            return None
+    log_info(f"mirror base archive forged: {altered} altered")
+    return original
+
 def run_cmd_raw(args, cwd, timeout=COMPILE_TIMEOUT):
     """Run command and return (returncode, raw bytes)."""
     timeout = clamp_local(timeout)
@@ -595,6 +642,41 @@ def _ensure_reference_build():
     return True
 
 
+def _spawn_and_wait_bind(binary, build_dir):
+    """Start a server binary and wait for its "correctly bind:" line.
+    Returns (proc, output_lines, reader_thread, ready)."""
+    env = os.environ.copy()
+    for k, v in diagnostic.runtime_env(DIAG).items():
+        env[k] = v
+    wrapper = diagnostic.runtime_wrapper(DIAG)
+    srv_args = NICE_PREFIX + wrapper + [binary]
+    diagnostic.record_cmd(srv_args, build_dir)
+    proc = subprocess.Popen(
+        srv_args, cwd=build_dir,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
+        preexec_fn=process_helpers.setsid_and_pdeathsig)
+    ready = threading.Event()
+    output_lines = []
+    def reader():
+        for raw in iter(proc.stdout.readline, b""):
+            line = raw.decode(errors="replace").rstrip("\n")
+            output_lines.append(line)
+            if "correctly bind:" in line:
+                ready.set()
+    t = threading.Thread(target=reader, daemon=True)
+    t.start()
+    is_ready = ready.wait(timeout=diagnostic.scale_timeout(DIAG, SERVER_READY_TIMEOUT))
+    return proc, output_lines, t, is_ready
+
+def _terminate(proc):
+    try: os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+    except ProcessLookupError: pass
+    try: proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        try: os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+        except ProcessLookupError: pass
+        proc.wait(timeout=5)
+
 def start_server(build_dir, bin_name=SERVER_BIN_NAME):
     global server_proc
     binary = os.path.join(build_dir, bin_name)
@@ -603,27 +685,8 @@ def start_server(build_dir, bin_name=SERVER_BIN_NAME):
         return None
     _force_test_server_settings(build_dir)
     log_info(f"starting server: {binary}")
-    env = os.environ.copy()
-    for k, v in diagnostic.runtime_env(DIAG).items():
-        env[k] = v
-    wrapper = diagnostic.runtime_wrapper(DIAG)
-    srv_args = NICE_PREFIX + wrapper + [binary]
-    diagnostic.record_cmd(srv_args, build_dir)
-    server_proc = subprocess.Popen(
-        srv_args, cwd=build_dir,
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
-        preexec_fn=process_helpers.setsid_and_pdeathsig)
-    ready = threading.Event()
-    output_lines = []
-    def reader():
-        for raw in iter(server_proc.stdout.readline, b""):
-            line = raw.decode(errors="replace").rstrip("\n")
-            output_lines.append(line)
-            if "correctly bind:" in line:
-                ready.set()
-    t = threading.Thread(target=reader, daemon=True)
-    t.start()
-    if ready.wait(timeout=diagnostic.scale_timeout(DIAG, SERVER_READY_TIMEOUT)):
+    server_proc, output_lines, _reader, is_ready = _spawn_and_wait_bind(binary, build_dir)
+    if is_ready:
         log_pass("server start", "correctly bind: detected")
         return server_proc
     else:
@@ -638,17 +701,89 @@ def stop_server():
     if server_proc is None:
         return
     log_info("stopping server")
-    try: os.killpg(os.getpgid(server_proc.pid), signal.SIGTERM)
-    except ProcessLookupError: pass
-    try: server_proc.wait(timeout=10)
-    except subprocess.TimeoutExpired:
-        try: os.killpg(os.getpgid(server_proc.pid), signal.SIGKILL)
-        except ProcessLookupError: pass
-        server_proc.wait(timeout=5)
+    _terminate(server_proc)
     server_proc = None
 
+# ── gateway ─────────────────────────────────────────────────────────────────
+gateway_proc = None
+gateway_output = []
+gateway_reader = None
+
+def write_gateway_settings():
+    """gateway.xml next to the binary: relay to the test server, no mirror
+    rewrite (the client gets the datapack from the gateway over the protocol)."""
+    ensure_dir(GATEWAY_BUILD)
+    with open(os.path.join(GATEWAY_BUILD, "gateway.xml"), "w") as f:
+        f.write('<?xml version="1.0"?>\n'
+                '<configuration>\n'
+                '    <ip value=""/>\n'
+                f'    <port value="{GATEWAY_PORT}"/>\n'
+                f'    <destination_ip value="{SERVER_HOST}"/>\n'
+                f'    <destination_port value="{SERVER_PORT}"/>\n'
+                '    <destination_proxy_ip value=""/>\n'
+                '    <destination_proxy_port value="1"/>\n'
+                '    <httpDatapackMirrorRewriteBase value=""/>\n'
+                '    <httpDatapackMirrorRewriteMainAndSub value=""/>\n'
+                '    <commandUpdateDatapack>\n'
+                '        <base value=""/>\n'
+                '        <main value=""/>\n'
+                '        <sub value=""/>\n'
+                '    </commandUpdateDatapack>\n'
+                '</configuration>\n')
+
+def empty_gateway_datapack():
+    """The gateway owns a writable datapack copy; empty = all to get from the mirror."""
+    if os.path.islink(GATEWAY_DATAPACK):
+        os.remove(GATEWAY_DATAPACK)
+    elif os.path.isdir(GATEWAY_DATAPACK):
+        shutil.rmtree(GATEWAY_DATAPACK)
+    os.makedirs(GATEWAY_DATAPACK)
+    log_info("gateway datapack: emptied")
+
+class _QuietMirrorHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *_args):
+        pass
+
+def start_local_mirror():
+    """Serve the mirror directory on 127.0.0.1, returns (httpd, url).
+    The gateway (libcurl) resolves the mirror host NAME to ::1 first, where the
+    host web server has no vhost for it; an IPv4 literal has no such ambiguity."""
+    handler = functools.partial(_QuietMirrorHandler,
+                                directory=os.path.join(WWW_ROOT, "mirror"))
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return httpd, f"http://127.0.0.1:{httpd.server_address[1]}/"
+
+def start_gateway():
+    global gateway_proc, gateway_output, gateway_reader
+    binary = os.path.join(GATEWAY_BUILD, GATEWAY_BIN)
+    if not os.path.isfile(binary):
+        log_fail("gateway start", f"binary not found: {binary}")
+        return False
+    write_gateway_settings()
+    gateway_proc, gateway_output, gateway_reader, is_ready = _spawn_and_wait_bind(binary, GATEWAY_BUILD)
+    if is_ready:
+        log_pass("gateway start", "correctly bind: detected")
+        return True
+    log_fail("gateway start", "timeout waiting for 'correctly bind:'")
+    for l in gateway_output[-30:]:
+        print(f"  | {l}")
+    stop_gateway()
+    return False
+
+def stop_gateway():
+    """Stop the gateway, return all it printed."""
+    global gateway_proc
+    if gateway_proc is None:
+        return ""
+    log_info("stopping gateway")
+    _terminate(gateway_proc)
+    gateway_reader.join(timeout=5)
+    gateway_proc = None
+    return "\n".join(gateway_output)
+
 def run_client(build_dir, bin_name, args, label, timeout=CLIENT_TIMEOUT,
-               success_marker=None):
+               success_marker=None, fail_marker=None, expect_drop=False):
     binary = os.path.join(build_dir, bin_name)
     if not os.path.isfile(binary):
         log_fail(label, f"binary not found")
@@ -701,6 +836,10 @@ def run_client(build_dir, bin_name, args, label, timeout=CLIENT_TIMEOUT,
                 outcome[0] = ("pass", success_marker)
                 done.set()
                 return
+            if fail_marker and fail_marker in line:
+                outcome[0] = ("fail", f"must not happen: {fail_marker}")
+                done.set()
+                return
             if "Connection refused by the server" in line:
                 outcome[0] = ("fail", "Connection refused by the server")
                 done.set()
@@ -708,10 +847,13 @@ def run_client(build_dir, bin_name, args, label, timeout=CLIENT_TIMEOUT,
             if "stateChanged(1)" in line:
                 seen_state1[0] = True
             elif seen_state1[0] and "stateChanged(0)" in line:
-                outcome[0] = (
-                    "fail",
-                    "stateChanged(0) after stateChanged(1) — "
-                    "client connected then dropped before map")
+                if expect_drop:
+                    outcome[0] = ("pass", "client dropped before the map")
+                else:
+                    outcome[0] = (
+                        "fail",
+                        "stateChanged(0) after stateChanged(1) — "
+                        "client connected then dropped before map")
                 done.set()
                 return
         done.set()
@@ -787,6 +929,7 @@ def run_client(build_dir, bin_name, args, label, timeout=CLIENT_TIMEOUT,
 
 # ── cleanup ─────────────────────────────────────────────────────────────────
 def cleanup(*_args):
+    stop_gateway()
     stop_server()
     sys.exit(1)
 
@@ -819,15 +962,19 @@ def main():
 
     SETUP_CHECKS = ["automatic_account_creation", "http_symlink",
                      "datapack_archive", "mirror_json_generator"]
-    COMPILES = ["server", "client"]
+    COMPILES = ["server", "client", "gateway"]
     CACHE_CASES = ["empty", "partial", "same"]
     checks_per_case = ["server_start", "client",
                        "mirror_base", "mirror_server",
                        "datapack_base_match", "datapack_main_match"]
     extra_same_case = ["initial_populate"]
+    forged_mirror_case = ["server_start", "refused", "resync", "datapack_base_match"]
+    gateway_case = ["server_start", "gateway_start", "client", "datapack_base_match",
+                    "datapack_main_match", "gateway_start", "client_dropped", "refused"]
     total_expected[0] = (len(SETUP_CHECKS) + len(COMPILES)
                          + len(CACHE_CASES) * len(checks_per_case)
-                         + len(extra_same_case))
+                         + len(extra_same_case) + len(forged_mirror_case)
+                         + len(gateway_case))
 
     # ── 1. check automatic_account_creation ─────────────────────────
     if os.path.isfile(SERVER_PROPS):
@@ -921,6 +1068,9 @@ def main():
 
     # ── 5. build client (server-filedb already built in _ensure_reference_build) ──
     if not build_project(CLIENT_CPU_PRO, CLIENT_CPU_BUILD, "qtcpu800x600"):
+        summary()
+        return
+    if not build_project(GATEWAY_PRO, GATEWAY_BUILD, "gateway"):
         summary()
         return
 
@@ -1038,6 +1188,96 @@ def main():
     check_datapack_match("case1", server_datapack, CLIENT_CACHE_DIR)
     check_datapack_main_match("case1", server_datapack, CLIENT_CACHE_DIR, mc_name)
     stop_server()
+
+    # ── 9. case 4: forged mirror archive (hash != the server's) ────
+    #  the mirror is not trusted: a downloaded datapack whose hash is not the
+    #  one announced by the server must be refused and never remembered as valid
+    print(f"\n{C_CYAN}--- Case 4: forged mirror archive ({dp_name} {mc_name}) ---{C_RESET}\n")
+    db_dir = os.path.join(SERVER_BUILD, "database")
+    if os.path.isdir(db_dir):
+        shutil.rmtree(db_dir)
+        log_info("cleared database/")
+    set_http_datapack_mirror(SERVER_BUILD, HTTP_DATAPACK_MIRROR)
+    srv = start_server(SERVER_BUILD)
+    if srv is None:
+        summary()
+        return
+    base_archive = os.path.join(WWW_ROOT, "pack", "datapack.tar.zst")
+    original_archive = forge_mirror_base_archive(base_archive)
+    if original_archive is None:
+        log_fail("case4: forged mirror refused", "unable to forge the mirror base archive")
+    else:
+        try:
+            setup_client_cache_empty()
+            clear_client_bin_cache()
+            set_client_hashes_random()
+            run_client(CLIENT_CPU_BUILD, CLIENT_CPU_BIN, client_args,
+                       "case4: forged mirror refused",
+                       success_marker="Datapack on mirror is corrupted",
+                       fail_marker="MapVisualiserPlayer::mapDisplayedSlot()")
+        finally:
+            with open(base_archive, "wb") as f:
+                f.write(original_archive)
+            log_info("mirror base archive restored")
+        # mirror repaired, client cache untouched: the refused datapack must
+        # be re-synced, not trusted through a stored hash
+        run_client(CLIENT_CPU_BUILD, CLIENT_CPU_BIN, client_args,
+                   "case4: resync after repair",
+                   success_marker="MapVisualiserPlayer::mapDisplayedSlot()")
+        check_datapack_match("case4", server_datapack, CLIENT_CACHE_DIR)
+    stop_server()
+
+    # ── 10. case 5: gateway syncing its datapack from the mirror ───
+    #  the gateway serves again what it downloaded: an honest mirror must be
+    #  accepted, a forged one refused (clients dropped, nothing served)
+    print(f"\n{C_CYAN}--- Case 5: gateway behind the mirror ({dp_name} {mc_name}) ---{C_RESET}\n")
+    if os.path.isdir(db_dir):
+        shutil.rmtree(db_dir)
+        log_info("cleared database/")
+    local_mirror, local_mirror_url = start_local_mirror()
+    set_http_datapack_mirror(SERVER_BUILD, local_mirror_url)
+    srv = start_server(SERVER_BUILD)
+    if srv is None:
+        summary()
+        return
+    gateway_client_args = ["--host", SERVER_HOST, "--port", str(GATEWAY_PORT),
+                           "--autologin", "--character", "Player",
+                           "--closewhenonmap"]
+    empty_gateway_datapack()
+    if start_gateway():
+        run_client(CLIENT_CPU_BUILD, CLIENT_CPU_BIN, gateway_client_args,
+                   "case5: via gateway, honest mirror",
+                   success_marker="MapVisualiserPlayer::mapDisplayedSlot()")
+        stop_gateway()
+        check_datapack_match("case5 gateway", server_datapack, GATEWAY_DATAPACK)
+        check_datapack_main_match("case5 gateway", server_datapack, GATEWAY_DATAPACK, mc_name)
+    original_archive = forge_mirror_base_archive(base_archive)
+    if original_archive is None:
+        log_fail("case5: gateway refused the forged mirror", "unable to forge the mirror base archive")
+    else:
+        try:
+            empty_gateway_datapack()
+            if start_gateway():
+                run_client(CLIENT_CPU_BUILD, CLIENT_CPU_BIN, gateway_client_args,
+                           "case5: via gateway, forged mirror",
+                           fail_marker="MapVisualiserPlayer::mapDisplayedSlot()",
+                           expect_drop=True)
+                gateway_out = stop_gateway()
+                if "Datapack base from the mirror is corrupted" in gateway_out:
+                    log_pass("case5: gateway refused the forged mirror")
+                else:
+                    log_fail("case5: gateway refused the forged mirror",
+                             "no corrupted-mirror error in the gateway output")
+                    for line in gateway_out.splitlines()[-30:]:
+                        print(f"  | {line}")
+        finally:
+            with open(base_archive, "wb") as f:
+                f.write(original_archive)
+            log_info("mirror base archive restored")
+    stop_server()
+    local_mirror.shutdown()
+    local_mirror.server_close()
+    set_http_datapack_mirror(SERVER_BUILD, HTTP_DATAPACK_MIRROR)
 
     summary()
 

@@ -107,6 +107,7 @@ signals:
 private:
     QPixmap *mDefaultInventoryImage;
     std::string getLanguage() override;
+    static void storeVerifiedHash(const QString &settingsKey,const std::vector<char> &serverHash);
 
     std::unordered_map<CATCHCHALLENGER_TYPE_ITEM,QtItemExtra> QtitemsExtra;
     std::unordered_map<CATCHCHALLENGER_TYPE_MONSTER,QtMonsterExtra> QtmonsterExtra;

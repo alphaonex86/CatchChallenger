@@ -7,6 +7,7 @@ using namespace CatchChallenger;
 #include <regex>
 
 #include "../../general/base/GeneralVariable.hpp"
+#include "../../general/base/cpp11addition.hpp"
 #include "LinkToGameServer.hpp"
 #include "EventLoopClientLoginSlave.hpp"
 
@@ -266,6 +267,20 @@ void DatapackDownloaderMainSub::haveTheDatapackMainSub()
     }
 
     resetAll();
+}
+
+//same rule as datapackDownloadFinishedBase(): called only after a download from the mirror, verify it
+void DatapackDownloaderMainSub::datapackDownloadFinishedMain()
+{
+    hashMain=CatchChallenger::DatapackChecksum::doChecksumMain(mDatapackMain);
+    if(hashMain!=sendedHashMain)
+    {
+        std::cerr << "Datapack main from the mirror is corrupted, hash local: " << binarytoHexa(hashMain)
+                  << ", hash on server: " << binarytoHexa(sendedHashMain) << std::endl;
+        datapackDownloadError();
+        return;
+    }
+    checkIfContinueOrFinished();
 }
 
 void DatapackDownloaderMainSub::checkIfContinueOrFinished()

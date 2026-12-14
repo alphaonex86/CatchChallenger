@@ -337,8 +337,11 @@ public:
     std::string getDatapackPath() const;
     std::string getMainDatapackPath() const;
     std::string getSubDatapackPath() const;
-    void parseDatapack(const std::string &datapackPath, const std::string &cacheHash=std::string(), const std::string &language="en");
-    void parseDatapackMainSub(const std::string &mainDatapackCode, const std::string &subDatapackCode, const std::string &cacheHashMain=std::string(), const std::string &cacheHashBase=std::string());
+    /* cacheHash*: the last hash VERIFIED on disk (empty if none), to not hash again an untouched datapack.
+     * Return false when the datapack on disk is not the one announced by the server (checksum error emitted):
+     * then nothing is parsed and the caller must not store the hash */
+    bool parseDatapack(const std::string &datapackPath, const std::string &cacheHash=std::string(), const std::string &language="en");
+    bool parseDatapackMainSub(const std::string &mainDatapackCode, const std::string &subDatapackCode, const std::string &cacheHashMain=std::string(), const std::string &cacheHashSub=std::string());
     //Empty when this datapack can be loaded, otherwise the reason, phrased for the
     //player. The engine loaders abort() deep inside on a datapack that is absent or
     //half copied ("no item name loaded", "No file map to list"), which kills the
