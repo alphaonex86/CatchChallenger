@@ -1,11 +1,5 @@
 # benchmark/ — CPU/memory profiling and AI-driven optimisation
 
-**Always read `../CLAUDE.md` first.** When Claude is launched with
-`benchmark/` as the working directory, the root CLAUDE.md is NOT auto-
-loaded — open `../CLAUDE.md` before doing anything else and combine its
-rules with the ones below. The root file owns project-wide conventions
-(C++/Qt, CMake-per-binary layout, multi-arch support down to i486/MIPS2/
-RISC-V, never-search-from-`/`) and they apply here too.
 one command target: the IA not start every command, have to package in the corresponding benchmarkXXXXXX.py
 * do you edit to optimise specific part
 * just run this command without arguement with 1h timeout (fix the problem if timeout, you can't edit remote_nodes.json, escalate if needed), wait the finish of the command
@@ -75,9 +69,9 @@ each metric against the current champion's record for that target:
 
 | metric outcome (across all benchmarks × all nodes) | action |
 |---|---|
-| at least one strictly better of 30% AND none worse (rest equal-within-noise) | **KEEP** — promote to new champion |
-| at least one strictly worse of 20% AND none better (rest equal-within-noise) | **DISCARD** — revert, do not commit |
-| if each values is ±10% than current champion's | **DISCARD** — revert, do not commit |
+| at least one better by more than 10% AND none worse (rest equal-within-noise) | **KEEP** — promote to new champion |
+| at least one worse by more than 10% AND none better (rest equal-within-noise) | **DISCARD** — revert, do not commit |
+| every value within ±10% of the current champion's | **DISCARD** — revert, do not commit |
 | any other mix (some up, some down) | **ESCALATE** — leave artifacts in place, surface a summary, wait for human |
 
 "Equal-within-noise" = within ±10 stddev across the warmup-dropped
@@ -98,8 +92,8 @@ Every benchmark runs on:
 
 The combination set is **dynamic**: built right before each benchmark
 batch, not precomputed at startup. A node that was idle when the
-harness launched can become busy ten minutes later — not re-check load
-on every node.
+harness launched can become busy ten minutes later, so the load is
+re-checked per batch.
 
 ### Compile path — via the matching compile node, NOT locally
 
@@ -479,34 +473,16 @@ benchmark/history/<benchmark-name>/<compile-node>/<exec-node>/platform.json
 `series.json` carries that node's WHOLE timeline as parallel arrays (a runs
 axis + one column per metric, ~2.3 bytes per datapoint); `platform.json` is
 its machine description, rewritten only when it changes. Written by
-`history_series.py`, which every benchmark calls at the end of its run. This
-REPLACED an earlier one-JSON-per-run-per-platform layout
-(`<ISO-8601-timestamp>.json`): the fields below are what the pair carries, but
-do not expect a file per run — there are none, and reading the evolution needs
-no `git log -p` archaeology.
+`history_series.py`, which every benchmark calls at the end of its run. The
+fields below are what the pair carries; there is no file per run.
 
 * `<compile-node>`/`<exec-node>` — the `nodes[].label` /
   `execution_nodes[].label` pair from remote_nodes.json (local host =
   `local/local`). The cpu-model-slug is no longer in the path — it is
   inside the JSON; the node pair is the stable identity.
-* `<ISO-8601-timestamp>` — UTC, second resolution, `:` replaced with
-  `-` so the path is portable (e.g. `2026-05-14T13-42-07Z`).
-
-**One file per (benchmark, run, platform)** — each execution_node
-exercised in a batch gets its own JSON file. Never overwritten,
-never rotated. History grows append-only; the directory IS the
-timeline.
-
-A single batch that touches N platforms drops N files under
-`benchmark/history/<benchmark-name>/` — same timestamp, different
-`<compile-node>/<exec-node>` dir. Don't bundle platforms into
-one file: it forces readers to parse the whole batch to inspect a
-single arch, and makes per-platform diffs (`git log -p <file>`)
-useless.
-
 ### Mandatory JSON fields (human-readable: 2-space indent, sorted keys)
 
-Schema (one platform per file):
+Fields of one run on one platform:
 
 ```
 {
@@ -640,7 +616,7 @@ After each batch, the harness MUST regenerate a chart per
 `(benchmark-name, compile-node, exec-node)` tuple plotting every
 metric over commits (x-axis = commit date or commit index in
 chronological order, y-axis = metric value, one line per metric, dual
-axis when units differ). Source data is the append-only per-run JSONs
+axis when units differ). Source data is the `series.json` / `platform.json` pair
 under `benchmark/history/<benchmark-name>/<compile>/<exec>/`; group by
 the `<compile>/<exec>` node pair (remote nodes included, not just the
 local host). The champion commit marker comes from the per-benchmark
@@ -831,11 +807,6 @@ must reflect that:
   startup-dominated micro-profile shows it "slower". `-Wl,-z,now`
   (CATCHCHALLENGER_PERF_LINK) is exactly this: front-loads relocation
   to load time to make every later call a direct GOT hit.
-* `benchmark_min_balanced*` was `benchmark_min_network*` until 2026-08-21: it
-  measures `min_balanced()`, which was itself named `min_network()` until the
-  view-range algorithm took that name. Renaming the binary orphaned nothing —
-  history is keyed by SCRIPT name (`benchmark/history/<script>/`) and by
-  metric, never by the binary file name.
 * Steady-state hot paths (e.g. `MapVisibilityAlgorithm::min_balanced`,
   packet parse) are the optimisation target; boot-path symbols
   (tinyXML2 parse, `listFolderNotRecursive`, dl-* loader) are noise

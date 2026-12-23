@@ -1,9 +1,7 @@
 # tools/codecheck/ — general C/C++ code-quality auditor (NOT security)
 
-**Always read the root `../../CLAUDE.md` first.**
-
-`codecheck.py` is a GENERAL code-quality reviewer — bugs / logic / naming / clarity /
-perf / duplication / dead code. Security is explicitly OUT of scope (that is
+`codecheck.py` is a GENERAL code-quality reviewer — bugs / logic / names
+that contradict the code. Security is explicitly OUT of scope (that is
 `security/server.py`). It lives here, OUT of `security/`, because it is unrelated to
 security; it only REUSES the shared IA core under `security/` (`common.py` transport,
 `codetree.py` / `pycodetree.py` call graph, `agentic.py` multi-IA engine), put on
@@ -71,9 +69,9 @@ DBs are pinned to clang (Qt hands GCC targets `-mno-direct-extern-access`, which
 rejects) and generated ONLY when `--scope` reaches client//tools, so a server-only
 scope keeps exactly its flags.
 
-**NOT `test/codecheck.py`** — that is the all.sh HARNESS self-test of this engine
-(view-size invariant + one smoke call), not the auditor. Running it with `--llm` does
-nothing (it ignores those args). The auditor is THIS `tools/codecheck/codecheck.py`.
+**NOT `test/codecheck.py`** — that is the all.sh stage over this engine: view-size
+invariants + clang-tidy sweep + an IA review gated on HIGH/CRITICAL (see `test/CLAUDE.md`).
+The standalone auditor is THIS `tools/codecheck/codecheck.py`.
 
 **Wrong findings: rule first, `KNOWN_FALSE_POSITIVES` last.** Fix the CLASS by adding a
 `PROJECT_RULES` line (it feeds the reviewer AND the verifier, and is in the verdict-cache

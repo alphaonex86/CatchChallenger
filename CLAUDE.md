@@ -1,18 +1,17 @@
 You are expert into C, C++ (preferred) and Qt. You like KISS ("Keep it simple, stupid").
 We are a small company and can't maintain a big project's code, so keep it simple and maintainable. Not overengineered.
 Explain code where is not clear. Try compile with make -j32 after changes to see if remain compiling else fix util it compile. Be compatible from C++11 to C++23.
-Before starting a task, always check for a CLAUDE.md file in the current working directory. If it exists, combine its specific instructions with the global rules found in the root CLAUDE.md
 
 # Subdirectory CLAUDE.md (auto-loaded when Claude reads/edits that subdir)
 
 * `test/CLAUDE.md` — testing harness: all.sh, testing*.py, remote/exec nodes, datapack staging, sanitizers/valgrind, image-comparison tolerance, hung-process diagnosis, wall-time optimisation.
 * `server/CLAUDE.md` — per-server-type `server-properties.xml` keys, BaseServer init phases.
 * `client/CLAUDE.md` — client server-selection CLI flags (`--server` / `--host`+`--port` / `--url`).
-* `security/CLAUDE.md` — IA security tools (`server.py` auditor, `secret.py` leak scanner, `common.py` shared Ollama/Claude transport); default model `gemma4:26b`; `OLLAMA_HOST` selects local/remote/PHP-router; HARD RULE: backend URL/IP + secret-scan config live OUT of the repo (`~/.config/CatchChallenger/`), never commit infra IP.
-* `tools/codecheck/CLAUDE.md` — GENERAL C/C++ code-quality auditor (`codecheck.py`; bugs/naming/clarity/perf, NOT security). Reuses the security/ IA core; engine shared with `server.py codecheck`. Mandatory explicit `--llm`; clang-tidy + triviality skip + compute-only verdict cache + adversarial verify. NOT `test/codecheck.py` (that is the harness self-test).
+* `security/CLAUDE.md` — IA security tools (`server.py` auditor, `secret.py` leak scanner, `common.py` shared Ollama/Claude transport); default model `gemma4:26b`; `OLLAMA_HOST` selects local/remote/PHP-router; HARD RULE: backend URL/IP + secret-scan config live OUT of the repo (`~/.config/CatchChallenger/`), never commit the IA backend IP (test node IPs in `test/CLAUDE.md` are allowed).
+* `tools/codecheck/CLAUDE.md` — GENERAL C/C++ code-quality auditor (`codecheck.py`; bugs/logic/contradicting names, NOT security). Reuses the security/ IA core; engine shared with `server.py codecheck`. Mandatory explicit `--llm`; clang-tidy + triviality skip + compute-only verdict cache + adversarial verify. NOT `test/codecheck.py` (that is the harness self-test).
 * `tools/gba2catchchallenger/CLAUDE.md` — Gen3 ROM→datapack converter: sub-datapack overlays (families/diff-only) and the tileset model (32-wide dominant blocks, near-dup fold, gap-fill, region subfolders, composite vs decompose, Wang sets).
 * `tools/map-procedural-generation-terrain/CLAUDE.md` — THE standalone base terrain generator (Voronoi biomes + grid-aligned vegetation → one big CSV `all.tmx`); RIGID rectangular features; run-staging.
-* `tools/map-procedural-generation/CLAUDE.md` — content/assembly stage: chunks the terrain `all.tmx` into per-map zlib tmx + adds cities/roads/bots/encounters/interiors; staging to `dest/`, zlib-not-zstd render-verify, name/dialog content rules.
+* `tools/map-procedural-generation/CLAUDE.md` — content/assembly stage: chunks the terrain `all.tmx` into per-map zstd tmx + adds cities/roads/bots/encounters/interiors; staging to `dest/`, render-verify, name/dialog content rules.
 * `tools/tileset-tagger/CLAUDE.md` — learn-from-tags pipeline: tag tilesets with a visual vocabulary (logical layer/walkable auto-derived from the maps via the Collisions-cancels-Walkable precedence; visual category human-tagged but pre-filled), report mis-detections, then learn the model structure and transfer to a partial datapack (request missing items proportionally; reproducibility + human-rating gate).
 
 * **CMake project layout — one binary per CMakeLists.txt.**
@@ -30,7 +29,7 @@ Before starting a task, always check for a CLAUDE.md file in the current working
   - `server/CMakeLists.txt` → `catchchallenger-server-gui` (Qt admin)
   - `server/cli/` → `catchchallenger-server-cli`
   - `server/cli/filedb-converter/` → `filedb-converter`
-  - `server/login/` → `catchchallenger-server-login` (when ported)
+  - `server/login/` → `catchchallenger-server-login`
   - `server/master/` → `catchchallenger-server-master`
   - `server/gateway/` → `catchchallenger-gateway`
   - `server/game-server-alone/` → `catchchallenger-game-server-alone`
@@ -38,7 +37,7 @@ Before starting a task, always check for a CLAUDE.md file in the current working
   - `client/qtcpu800x600/` → `catchchallenger800x600`
   - `tools/<x>/` → `<x>` (e.g. `tools/map2png/` → `map2png`)
 
-  Common setup in `general/CCCommon.cmake`. Reusable lib fragments in `*.cmake` files (one per `*.pri`-style group). Skeleton:
+  Common setup in `general/CCCommon.cmake`. Reusable lib fragments in `*.cmake` files. Skeleton:
   ```cmake
   cmake_minimum_required(VERSION 3.20)
   project(<name> LANGUAGES C CXX)
@@ -49,18 +48,6 @@ Before starting a task, always check for a CLAUDE.md file in the current working
   add_executable(<name> …)
   target_link_libraries(<name> PRIVATE catchchallenger_general …)
   ```
-
-  **`*.pri` ↔ `*.cmake` 1:1 mapping** (mirrors qmake):
-  | .pri | .cmake |
-  |---|---|
-  | `general/general.pri` | `general/general.cmake` |
-  | `client/libcatchchallenger/lib.pri` | `client/libcatchchallenger/lib.cmake` |
-  | `client/libqtcatchchallenger/libqt.pri` | `client/libqtcatchchallenger/libqt.cmake` |
-  | `client/libqtcatchchallenger/libtiled.pri` | `client/libqtcatchchallenger/libtiled.cmake` |
-  | `server/catchchallenger-server.pri` | `server/catchchallenger-server.cmake` |
-  | `server/qt/catchchallenger-server-qt.pri` | `server/qt/catchchallenger-server-qt.cmake` |
-  | `tools/map-procedural-generation-terrain/*.pri` | same path with `.cmake` |
-  | `client/libqtcatchchallenger/audio.cmake` (no .pri — replaces `libogg.pri`+`libopus.pri`+`libopusfile.pri`) | |
 
   Each `*.cmake` is an `include()` fragment (NOT a CMakeLists.txt), guarded by `if(NOT TARGET …)` so re-includes are idempotent.
 
@@ -89,9 +76,9 @@ Before starting a task, always check for a CLAUDE.md file in the current working
 * **Semantic/feature tile layers use REAL ROM tiles, DISJOINT (no generated markers).** Each cell's real below-player tile goes to EXACTLY ONE layer chosen by its behaviour — `Water`→Water, `Ledge*`→that ledge layer, `Grass`→Grass, else collidable→`Collisions`, else `Walkable`. Because the ground layers never overlap, hiding any single layer in Tiled removes its cells → a visible change (the requirement; see `map/main/test/city.tmx`). `Walkable` is EMPTY at water/grass/ledge/collision cells: the engine still makes them passable — water/grass/lava via the layer's `walkOn` `monstersCollision` (`map/layers.xml`), ledges are one-way (250-253), collisions block (254). Three guards verify it: `layerVisibilityGuard`, the top-layer-cover guard, and `renderVisibilityGuard` (re-renders every `.tmx` with libtiled on all CPU cores; hiding each layer must change the pixels).
 * **The above-player over-tile (`WalkBehind`) is ONLY for player-reachable cells.** `WalkBehind` (drawn above the player) must hold the over-tile of a cell ONLY when the player can stand there — a tree/roof top above a walkable path. For a COLLIDABLE cell the player is never there, so its over stays BELOW the player as a SECOND tile **superposed on a 2nd layer named `Collisions`** — the engine OR-merges every `Collisions` layer for blocking (`Map_loaderMain.cpp` `Collisions[i] |= …`), so additional same-named layers are FREE visual superposition (stack the under + over tile of a wall/building), NOT extra tiles above the player. (Putting collidable bodies on `WalkBehind` wrongly hid the player behind whole buildings — one converted city's WalkBehind 352→71 vs the reference dataset's correct 76.) Multiple identically-named layers = "logical OR-merge, visually stacked". Moving/Object markers use the shared `invisible.tsx` tiles 0-3.
 * **Draw map features as RIGID, RECTANGULAR, grid-aligned BLOCKS — never scattered/organic per-cell.** Tall grass, tree clusters, water, ledges, paths = solid rigid grid-aligned rectangles (`doc/mapping/Goodmap.png` good vs `Badmap.png` bad). Reasons: (1) it IS the classic GBA-era tile-RPG style; (2) it compresses far better (long runs of one gid shrink under base64+zstd; per-cell scatter bloats every layer). A map/terrain generator FILLS a feature zone solidly (the terrain generator shapes the zones) — never thin a zone with per-cell noise to look "natural". (`map-procedural-generation-terrain/` is the standalone base terrain generator; its grass is already correct — do not "organic-ify" it downstream.)
-* never change `/home/user/Desktop/CatchChallenger/working/test/*.png` reference images. Fix the renderer/determinism, not the reference. Only project owner updates these PNGs.
+* never change the `test/*.png` reference images. Fix the renderer/determinism, not the reference. Only project owner updates these PNGs.
 * **Never compare reference images by checksum / md5sum / sha256sum.** PNG is lossless but compression is non-canonical: same pixels encode to different bytes (deflate strategy, filter, palette, metadata chunks, level) — even between two runs of the same Qt build. md5sum match = subset of "pixels match"; mismatch tells nothing. Always use the per-pixel-tolerance checker (`testingmap2png.py`/`testingmap4client.py` ±10% per-channel + diff-mask). Work the diff-mask hint, not bytes.
-* forbid adding new Qt modules to .pro/.pri files; reuse only modules already listed
+* forbid adding new Qt modules to `CMakeLists.txt`/`*.cmake` files; reuse only modules already listed
 * forbid the Qt `quick` module (no QML/QtQuick); UI is widgets/OpenGL only
 * embedded third-party libs — vendored as-is, do NOT modify sources/build flags:
   - general/blake3, general/hps, general/libxxhash, general/libzstd
@@ -137,7 +124,7 @@ server/
     fight/        - Server-side battle
     crafting/     - Crafting
     SQL/          - Prepared statements (PreparedDBQuery*, SqlFunction)
-  unix/          - Linux epoll single-threaded
+  cli/           - Linux epoll single-threaded
   login/          - Login (auth, server list, DDoS proxy)
   master/         - Master (cluster, CharactersGroup)
   gateway/        - Gateway/proxy
@@ -182,9 +169,9 @@ Profile: CATCHCHALLENGER_LOWRAM (auto on ESP32/i486, <8 MB RAM) picks the lower-
 
 # Source-control rhythm
 
-`working/` is the active workspace; `git/` is the git checkout. `sync.sh` rsyncs working → git. **Commit and push frequently** — every meaningful change.
+`git/` is the checkout: edit it directly. **Commit and push frequently** — every meaningful change.
 
-Workflow: edit under `working/` → `bash sync.sh` → `cd git && git add -A && git status` (verify only real changes) → `git commit -m "[Tag] summary"` (`[Fix]`/`[Add]`/`[Improvement]`/`[Clean]`) → `git push`.
+Workflow: edit → `git add <changed files>` (never `-A`: others work in this tree in parallel) → `git status` → `git commit -m "[Tag] summary"` (`[Fix]`/`[Add]`/`[Improvement]`/`[Clean]`) → `git push`.
 
 If `git status` shows build dirs / `.qtcreator/` / `__pycache__/` / `.claude/` / `*.pro.user` / generated `Makefile`, extend `git/.gitignore` — never commit-include or `git rm --cached` ad-hoc. `.gitignore` is the single source of truth.
 

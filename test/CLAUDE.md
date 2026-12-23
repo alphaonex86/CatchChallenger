@@ -1,13 +1,5 @@
 # test/ — testing harness
 
-**Always read `../CLAUDE.md` first.** When Claude is launched with
-`test/` as the working directory, the root CLAUDE.md is NOT auto-
-loaded — open `../CLAUDE.md` before doing anything else and combine
-its rules with the ones below. The root file owns project-wide
-conventions: C++/Qt style, CMake-per-binary layout, never-search-
-from-`/`, MXE prefix, "don't ask — just continue", … and they apply
-to the testing harness too.
-
 ## No test code in production binaries
 
 Never add test code, self-test flags, or test-only branches to `general/`, `client/`, `server/`, `tools/` — it damages stability and grows the base. The test tool lives ONLY in `test/`. Drive/observe the binary EXTERNALLY: a TCP socket, the QLocalServer automation channel (remote-control the qtopengl client: keys/clicks/state queries; `bot-actions` exposes the same channel on socket prefix `CatchChallenger-BotActions-` with `GETSTATE`/`GETWIDGET <objectName>`/`LISTITEMS <objectName>`), or a derivative of the bot connect-to-gameserver CLI. A real production BUG fix in those dirs is still allowed — only test scaffolding is forbidden.
@@ -237,7 +229,7 @@ Every testing*.py that spawns long-lived server binaries should set two `resourc
 
 **Gate on `--valgrind` being absent.** Valgrind/Memcheck/Helgrind/DRD run binaries with 10-20× their normal memory footprint and 10-50× CPU. Applying these limits under valgrind kills legitimate workloads. testingcluster.py + testingbyIA.py never invoke their spawned children under valgrind so they apply both limits unconditionally. testing*.py that DO run their children under valgrind (the diagnostic-tool path via `diagnostic.runtime_wrapper(DIAG)`) must wrap the `resource.setrlimit` calls with `if DIAG.valgrind_tool is None`.
 
-If a script legitimately needs more than 2 GiB or 2 h CPU per child, raise the per-script cap explicitly — don't quietly raise the shared default. The point is bug detection, not capacity headroom.
+If a script legitimately needs more than 128 MiB or 15 min CPU per child, raise the per-script cap explicitly — don't quietly raise the shared default. The point is bug detection, not capacity headroom.
 
 ## Event-rate tripwire — `CATCHCHALLENGER_TESTING_LIMIT_EVENT_RATE`
 
@@ -307,34 +299,7 @@ To verify a binary was test-flagged: `strings <bin> | grep
 
 Each `testing*.py` has its own wall-time ceiling sized roughly to "twice the longest healthy observed run" — generous enough that the natural run never trips the cap, tight enough that a wedged bug surfaces as a `[TIMEOUT]` instead of soaking the build. all.sh enforces from outside; the script itself enforces from inside.
 
-**Caps (kept in lock-step between `test/all.sh:PER_TEST_TIMEOUT_MAP` and `_WALL_LIMIT_SEC` in the script — bumping a number is a deliberate one-line change in both):**
-
-| script                          | cap   |
-|---------------------------------|-------|
-| codecheck.py                    | 120 min |
-| testingbots.py                  | 15 min |
-| testingbyIA.py                  | 30 min |
-| testingclient.py                | 60 min |
-| testingcluster.py               | 10 min |
-| testingcmake.py                 | 30 min |
-| testingcompilationandroid.py    | 25 min |
-| testingcompilationESP32.py      | 45 min |
-| testingcompilationmac.py        | 15 min |
-| testingcompilationwindows.py    | 15 min |
-| testingfight.py                 | 15 min |
-| testinggateway.py               | 15 min |
-| testinghttp.py                  | 15 min |
-| testingmap2png.py               | 15 min |
-| testingmap4client.py            | 30 min |
-| testingmapmanagement.py         | 10 min |
-| testingmulti.py                 | 30 min |
-| testingqtserver.py              | 15 min |
-| testingremote.py                | 45 min |
-| testingserver.py                | 30 min |
-| testingstats.py                 | 10 min |
-| testingtools.py                 | 15 min |
-| testingwasm.py                  | 10 min |
-| testingwebsocket.py             | 30 min |
+**Caps: `PER_TEST_TIMEOUT_MAP` in `test/all.sh`, mirrored by `_CAPS_SECONDS` in `test/wall_cap.py`** — bumping a number is a deliberate one-line change in both.
 
 Default for any script not listed: 30 min (set by `DEFAULT_PER_TEST_TIMEOUT` in `all.sh`).
 
@@ -347,7 +312,7 @@ When a script implements its own watchdog (testingcluster.py does), it should:
 3. For every live subprocess it spawned, run `gdb -batch -ex 'thread apply all bt 40' -p <pid>` — shows where the C++ side is stuck.
 4. `os._exit(3)` so the wrapper sees a distinct exit code and orphans get reaped by parent-death.
 
-When a NEW testing*.py is added, copy the import block from testingserver.py or testingcluster.py (`faulthandler.enable()` + `dump_traceback_later`); don't roll your own. If a script legitimately needs more time than its cap, FIX the bug — don't widen the cap.
+When a NEW testing*.py is added, copy the import block from testingserver.py or testingcluster.py (`faulthandler.enable()` + `dump_traceback_later`); don't roll your own. Near or over its cap: diagnose first. A bug gets fixed; widen the cap only once the extra time is shown to be legitimate.
 
 ## Console + per-script timing logs
 
@@ -388,10 +353,6 @@ FAIL line: `<failed>/<total> pixels diff > 10% (<pct>%) [hint]; first fail @ (x,
 * **`<10%`** → real renderer / save-state / RNG-seed bug. Investigate the source path that produced them.
 * **`10-40%`** → ambiguous. Camera scrolled by one tile, different sprite frame, partial UI clip. Read the diff mask AND check savegame state.
 * **`>40%`** → almost always **wrong datapack or wrong `--main-datapack-code`**. Verify launch flags match those used to capture reference PNG before chasing source regressions.
-
-## Bisecting a failing test (testingbisect.py)
-
-`paths.git_repo` is source repo; `paths.bisect_work` (default `<tmpfs_root>/bisec`) is per-commit scratch. Walks last `--max-commits` (default 20) newest→oldest, materialises each via `git archive`, overlays *current* test/ scripts (so harness fixes don't pollute target), runs `--script <name>` until `--test` fails (≤`--runs-per-commit` retries) or passes them all. Stops at first GOOD after BAD; prints last-BAD/first-GOOD. Flat-list walk friendlier than `git bisect` with flaky failures.
 
 ## Port probing — local only when server is local
 
