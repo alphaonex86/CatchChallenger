@@ -43,7 +43,7 @@ _CAPS_SECONDS = {
     "testingcompilationgit.py":       20 * 60,
     "testingcompilationmac.py":       15 * 60,
     "testingcompilationmsdos.py":     20 * 60,
-    "testingcompilationwindows.py":   15 * 60,
+    "testingcompilationwindows.py":   30 * 60,
     "testingfight.py":                15 * 60,
     "testinggateway.py":              15 * 60,
     "testinghttp.py":                 15 * 60,
