@@ -87,7 +87,7 @@ bool EventLoopGenericServer::tryListenInternal(const char* const ip,const char* 
         if(setsockopt(sfd, SOL_SOCKET, SO_REUSEADDR,
                       reinterpret_cast<const char *>(&one), sizeof one)!=0)
             std::cerr << "Unable to apply SO_REUSEADDR" << std::endl;
-#ifndef _WIN32
+#if !defined(_WIN32) && defined(SO_REUSEPORT) // not in the headers of Linux < 3.9
         one=1;
         if(setsockopt(sfd, SOL_SOCKET, SO_REUSEPORT, &one, sizeof one)!=0)
             std::cerr << "Unable to apply SO_REUSEPORT" << std::endl;

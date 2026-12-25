@@ -12,6 +12,7 @@
 #if defined(_MSC_VER)
 #include <intrin.h>
 #elif defined(__GNUC__)
+#include <cpuid.h>
 #include <immintrin.h>
 #else
 #undef IS_X86 /* Unimplemented! */
@@ -130,6 +131,12 @@ static
     uint32_t *eax = &regs[0], *ebx = &regs[1], *ecx = &regs[2], *edx = &regs[3];
     (void)edx;
     features = 0;
+#if defined(__i386__) && defined(__GNUC__)
+    if (__get_cpuid_max(0, NULL) == 0) { /* a 386 or an early 486: no CPUID instruction */
+      ATOMIC_STORE(g_cpu_features, features);
+      return features;
+    }
+#endif
     cpuid(regs, 0);
     const int max_id = *eax;
     cpuid(regs, 1);

@@ -21,6 +21,9 @@
 #ifdef _MSC_VER
 #include <intrin.h>
 #endif
+#if defined(__i386__) && defined(__GNUC__)
+#include <cpuid.h>
+#endif
 
 typedef struct {
     U32 f1c;
@@ -34,6 +37,12 @@ MEM_STATIC ZSTD_cpuid_t ZSTD_cpuid(void) {
     U32 f1d = 0;
     U32 f7b = 0;
     U32 f7c = 0;
+#if defined(__i386__) && defined(__GNUC__)
+    if (__get_cpuid_max(0, NULL) == 0) {   /* a 386 or an early 486: no CPUID instruction */
+        ZSTD_cpuid_t const none = { 0, 0, 0, 0 };
+        return none;
+    }
+#endif
 #if defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
 #if !defined(_M_X64) || !defined(__clang__) || __clang_major__ >= 16
     int reg[4];

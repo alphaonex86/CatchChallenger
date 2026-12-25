@@ -15,25 +15,25 @@ Run directly to check the toolchain and the link:
 import atexit
 import os
 import shlex
-import shutil
 import socket
 import subprocess
 import time
 
+import benchmark_buildroot
 import benchmark_helpers as bh
 
 T2100_BUILD   = os.environ.get("CC_T2100_BUILD", "/mnt/data/perso/retro/t2100-build")
 T2100_PROJECT = os.environ.get("CC_T2100_PROJECT", "/mnt/data/perso/retro/toshiba T2100 260/IA")
 T2100_PREFIX  = os.environ.get("CC_T2100_PREFIX", "/mnt/data/perso/progs/catchchallenger-T2100")
-TOOLCHAIN_FILE = os.path.join(T2100_BUILD, "output", "host", "share", "buildroot", "toolchainfile.cmake")
-TOOL_PREFIX    = os.path.join(T2100_BUILD, "output", "host", "bin", "i486-buildroot-linux-uclibc-")
-CHECK_486      = os.path.join(T2100_PROJECT, "board", "t2100", "check-486.sh")
+TOOLCHAIN = benchmark_buildroot.Toolchain(
+    os.path.join(T2100_BUILD, "output"), "i486-buildroot-linux-uclibc-",
+    ["sh", os.path.join(T2100_PROJECT, "board", "t2100", "check-486.sh")], T2100_PREFIX)
+TOOL_PREFIX = TOOLCHAIN.tool_prefix
 
 # uClibc-ng is built without SSP, so the common -fstack-protector-all is off.
 # The Buildroot toolchain file puts -Os in CMAKE_<LANG>_FLAGS and leaves the
 # Release flags without -O, so Release means -Os there: restore the fleet's -O3.
 CMAKE_DEFS = {"CMAKE_BUILD_TYPE": "Release",
-              "CMAKE_TOOLCHAIN_FILE": TOOLCHAIN_FILE,
               "CMAKE_C_FLAGS_RELEASE": "-O3 -DNDEBUG",
               "CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG",
               "CATCHCHALLENGER_NO_STACK_PROTECTOR": "ON"}
@@ -111,10 +111,7 @@ def runner(cmd, timeout=10):
 
 def toolchain_status():
     """(ok, detail): ok when the Buildroot toolchain and the 486 checker exist."""
-    for path in (TOOLCHAIN_FILE, TOOL_PREFIX + "strip", CHECK_486):
-        if not os.path.exists(path):
-            return False, f"missing {path} (Buildroot output of the T2100 project)"
-    return True, "toolchain present"
+    return TOOLCHAIN.status()
 
 
 def measure_microbench():
@@ -164,33 +161,9 @@ def cross_build(src_subdir, build_name, bin_name, cmake_defs=None, timeout=1800)
     """Configure + build `src_subdir` (repo-relative) for the T2100, then strip
     the binary into <build>/t2100/<bin_name> and reject it if it holds code a
     486 cannot run. Returns (path, None) or (None, error)."""
-    ok, detail = toolchain_status()
-    if not ok:
-        return None, detail
-    build_dir = os.path.join(T2100_PREFIX, build_name)
     defs = dict(CMAKE_DEFS)
     defs.update(cmake_defs or {})
-    cfg = ["cmake", "-S", os.path.join(bh.REPO_ROOT, src_subdir), "-B", build_dir]
-    if shutil.which("ninja"):
-        cfg += ["-G", "Ninja"]
-    cfg += [f"-D{k}={v}" for k, v in defs.items()]
-    bh.drop_stale_cmake_cache(build_dir, os.path.join(bh.REPO_ROOT, src_subdir))
-    for step in (cfg, ["cmake", "--build", build_dir, "-j", str(os.cpu_count() or 1)]):
-        rc, sout, serr, _ = bh.run_capture(step, timeout=timeout)
-        if rc != 0:
-            return None, f"{' '.join(step[:2])} failed:\n{(sout + serr)[-3000:]}"
-    out_dir = os.path.join(build_dir, "t2100")
-    os.makedirs(out_dir, exist_ok=True)
-    stripped = os.path.join(out_dir, bin_name)
-    rc, sout, serr, _ = bh.run_capture([TOOL_PREFIX + "strip", "-o", stripped,
-                                        os.path.join(build_dir, bin_name)], timeout=120)
-    if rc != 0:
-        return None, f"strip failed: {serr.strip()}"
-    rc, sout, serr, _ = bh.run_capture(["sh", CHECK_486, TOOL_PREFIX + "objdump", out_dir],
-                                       timeout=600)
-    if rc != 0:
-        return None, f"non-486 code in the build:\n{serr.strip()}"
-    return stripped, None
+    return TOOLCHAIN.cross_build(src_subdir, build_name, bin_name, defs, "t2100", timeout=timeout)
 
 
 def push(local_paths, timeout=1800):
