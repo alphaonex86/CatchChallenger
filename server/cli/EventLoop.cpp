@@ -35,6 +35,56 @@
     #include "../../general/base/FacilityLibGeneral.hpp"
 #endif
 
+#ifdef __DJGPP__
+//DJGPP's gettimeofday() runs INT 21h and mktime(), about 21 000 instructions a call, and
+//singleMove() reaches it through std::chrono for every step. Same clock from the 8254 instead.
+#include <sys/time.h>
+#include <time.h>
+#include <dos.h>
+extern "C" int gettimeofday(struct timeval *tv,struct timezone *)
+{
+    static uclock_t last=0;
+    static uint32_t fraction=0;//of a second, in 8254 clocks
+    static time_t seconds=0;
+    const uclock_t now=uclock();
+    uclock_t elapsed=0;
+    if(seconds==0)
+    {
+        struct dosdate_t day;
+        struct dostime_t hour;
+        _dos_getdate(&day);
+        _dos_gettime(&hour);
+        struct tm local={};
+        local.tm_year=day.year-1900;
+        local.tm_mon=day.month-1;
+        local.tm_mday=day.day;
+        local.tm_hour=hour.hour;
+        local.tm_min=hour.minute;
+        local.tm_sec=hour.second;
+        local.tm_isdst=-1;
+        seconds=mktime(&local);
+    }
+    else if(now>last)
+        elapsed=now-last;//uclock() steps back up to one BIOS tick now and then: wait for it to catch up
+    if(now>last)
+        last=now;
+    if(elapsed>=UCLOCKS_PER_SEC)
+    {
+        seconds+=static_cast<time_t>(elapsed/UCLOCKS_PER_SEC);
+        elapsed%=UCLOCKS_PER_SEC;
+    }
+    fraction+=static_cast<uint32_t>(elapsed);
+    if(fraction>=UCLOCKS_PER_SEC)
+    {
+        fraction-=UCLOCKS_PER_SEC;
+        ++seconds;
+    }
+    tv->tv_sec=seconds;
+    tv->tv_usec=static_cast<uint32_t>((static_cast<uint64_t>(fraction)*3515231u)>>22);
+    return 0;
+}
+#endif
+
 EventLoop EventLoop::loop;
 
 #if defined(CATCHCHALLENGER_SELECT)
