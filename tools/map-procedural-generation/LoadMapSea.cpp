@@ -168,7 +168,7 @@ void LoadMapAll::scanSeaTemplates(Tiled::Map &worldMap,const unsigned int mapWid
     const QDir groupDir(QCoreApplication::applicationDirPath()+"/template/sea");
     if(!groupDir.exists())
         return;
-    const QStringList variantNames=groupDir.entryList(QDir::Dirs|QDir::NoDotAndDotDot,QDir::Name);
+    const QStringList variantNames=decorationFolders(groupDir);
     int variantIndex=0;
     while(variantIndex<variantNames.size())
     {

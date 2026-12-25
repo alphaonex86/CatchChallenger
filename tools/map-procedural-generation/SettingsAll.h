@@ -105,6 +105,10 @@ public:
         unsigned int levelmapmax;
         bool doledge;
         unsigned int ledgebottom;
+        //in tiles: shortest ledge drawn, rows between two of them
+        unsigned int ledgeMinLength;
+        unsigned int ledgeSpacing;
+        unsigned int ledgeMaxPerRoad;
         float ledgechance;
         QString grass;
         QString walkway;
@@ -122,6 +126,8 @@ public:
         unsigned int roadExtraSpacePercentVariance;
         //[terrain] name the road path is drawn with, empty = no path
         QString roadPathTerrain;
+        //[terrain] names the path is not drawn on: it opens into them
+        QStringList roadPathHiddenOn;
         //percent of the road chunks where tall grass lies across the way
         unsigned int roadGrassCrossingPercent;
         //[decoration] scales how many copies of every template/on-*/ are placed
@@ -239,6 +245,9 @@ public:
         std::map<uint16_t,std::pair<uint8_t,uint8_t> > monsterLevels;
     };
 
+    //the settings are split by topic for the human: put every *.ini of a folder (or one
+    //file) into the single run file. The same key twice is an error, unless overriding
+    static bool mergeSettings(const QString &source,QSettings &run,const bool &overriding);
     static void putDefaultSettings(QSettings &settings);
     static void populateSettings(QSettings &settings, SettingsExtra& config);
 };

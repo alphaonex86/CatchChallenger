@@ -89,14 +89,16 @@ def restore_templates(build_dir, link_target):
 def add_probe(build_dir, map_percent):
     """Copy an existing on-walkable variant under a new name. No art is created:
     the tmx and its tileset reference are the ones already drawn, and the copy is
-    a sibling so its relative tileset path still resolves."""
+    as deep as its source so its relative tileset path still resolves."""
     walkable = os.path.join(build_dir, "template", "on-walkable")
-    sources = [name for name in sorted(os.listdir(walkable))
-               if os.path.isfile(os.path.join(walkable, name, "how-use.ini"))]
+    sources = [os.path.join(category, name)
+               for category in sorted(os.listdir(walkable)) if category != PROBE
+               for name in sorted(os.listdir(os.path.join(walkable, category)))
+               if os.path.isfile(os.path.join(walkable, category, name, "how-use.ini"))]
     if not sources:
-        sys.exit("No template/on-walkable/<variant>/how-use.ini to copy")
-    probe = os.path.join(walkable, PROBE)
-    shutil.rmtree(probe, ignore_errors=True)
+        sys.exit("No template/on-walkable/<category>/<variant>/how-use.ini to copy")
+    shutil.rmtree(os.path.join(walkable, PROBE), ignore_errors=True)
+    probe = os.path.join(walkable, PROBE, os.path.basename(sources[0]))
     shutil.copytree(os.path.join(walkable, sources[0]), probe)
     with open(os.path.join(probe, "how-use.ini"), "w", encoding="utf-8") as handle:
         handle.write("; written by check-seam.py, not part of the datapack\n"

@@ -109,23 +109,23 @@ QImage MiniMapAll::makeMapTiled(const unsigned int worldWidthMap, const unsigned
     QPainter p(&destination);
     p.setCompositionMode(QPainter::CompositionMode_SourceOver);
 
-    MiniMapAll::minimapcitybig=QImage(QCoreApplication::applicationDirPath()+"/minimap-citybig.png");
-    MiniMapAll::minimapcitymedium=QImage(QCoreApplication::applicationDirPath()+"/minimap-citymedium.png");
-    MiniMapAll::minimapcitysmall=QImage(QCoreApplication::applicationDirPath()+"/minimap-citysmall.png");
+    MiniMapAll::minimapcitybig=QImage(QCoreApplication::applicationDirPath()+"/minimap/minimap-citybig.png");
+    MiniMapAll::minimapcitymedium=QImage(QCoreApplication::applicationDirPath()+"/minimap/minimap-citymedium.png");
+    MiniMapAll::minimapcitysmall=QImage(QCoreApplication::applicationDirPath()+"/minimap/minimap-citysmall.png");
 
-    MiniMapAll::minimapboat=QImage(QCoreApplication::applicationDirPath()+"/boat.png");
+    MiniMapAll::minimapboat=QImage(QCoreApplication::applicationDirPath()+"/minimap/boat.png");
 
-    MiniMapAll::minimap1way=QImage(QCoreApplication::applicationDirPath()+"/minimap-1way.png");
-    MiniMapAll::minimap2way1=QImage(QCoreApplication::applicationDirPath()+"/minimap-2way1.png");
-    MiniMapAll::minimap2way2=QImage(QCoreApplication::applicationDirPath()+"/minimap-2way2.png");
-    MiniMapAll::minimap3way=QImage(QCoreApplication::applicationDirPath()+"/minimap-3way.png");
-    MiniMapAll::minimap4way=QImage(QCoreApplication::applicationDirPath()+"/minimap-4way.png");
+    MiniMapAll::minimap1way=QImage(QCoreApplication::applicationDirPath()+"/minimap/minimap-1way.png");
+    MiniMapAll::minimap2way1=QImage(QCoreApplication::applicationDirPath()+"/minimap/minimap-2way1.png");
+    MiniMapAll::minimap2way2=QImage(QCoreApplication::applicationDirPath()+"/minimap/minimap-2way2.png");
+    MiniMapAll::minimap3way=QImage(QCoreApplication::applicationDirPath()+"/minimap/minimap-3way.png");
+    MiniMapAll::minimap4way=QImage(QCoreApplication::applicationDirPath()+"/minimap/minimap-4way.png");
 
-    MiniMapAll::minimap1wayWater=QImage(QCoreApplication::applicationDirPath()+"/minimap-1way-water.png");
-    MiniMapAll::minimap2way1Water=QImage(QCoreApplication::applicationDirPath()+"/minimap-2way1-water.png");
-    MiniMapAll::minimap2way2Water=QImage(QCoreApplication::applicationDirPath()+"/minimap-2way2-water.png");
-    MiniMapAll::minimap3wayWater=QImage(QCoreApplication::applicationDirPath()+"/minimap-3way-water.png");
-    MiniMapAll::minimap4wayWater=QImage(QCoreApplication::applicationDirPath()+"/minimap-4way-water.png");
+    MiniMapAll::minimap1wayWater=QImage(QCoreApplication::applicationDirPath()+"/minimap/minimap-1way-water.png");
+    MiniMapAll::minimap2way1Water=QImage(QCoreApplication::applicationDirPath()+"/minimap/minimap-2way1-water.png");
+    MiniMapAll::minimap2way2Water=QImage(QCoreApplication::applicationDirPath()+"/minimap/minimap-2way2-water.png");
+    MiniMapAll::minimap3wayWater=QImage(QCoreApplication::applicationDirPath()+"/minimap/minimap-3way-water.png");
+    MiniMapAll::minimap4wayWater=QImage(QCoreApplication::applicationDirPath()+"/minimap/minimap-4way-water.png");
 
     unsigned int indexCity=0;
     while(indexCity<LoadMapAll::cities.size())

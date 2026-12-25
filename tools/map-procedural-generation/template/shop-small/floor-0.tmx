@@ -3,13 +3,13 @@
  <properties>
   <property name="type" value="indoor"/>
  </properties>
- <tileset firstgid="1" source="../../tileset/inside-terra.tsx"/>
- <tileset firstgid="1025" source="../../tileset/invisible.tsx"/>
- <tileset firstgid="1041" source="../../tileset/inside-decoration.tsx"/>
- <tileset firstgid="2065" source="../../tileset/inside-mobilier.tsx"/>
- <tileset firstgid="3089" source="../../tileset/shop2.tsx"/>
- <tileset firstgid="3188" source="../../tileset/shop.tsx"/>
- <tileset firstgid="3738" source="../../tileset/indoor.tsx"/>
+ <tileset firstgid="1" source="../../tileset/indoor/inside-terra.tsx"/>
+ <tileset firstgid="1025" source="../../tileset/marker/invisible.tsx"/>
+ <tileset firstgid="1041" source="../../tileset/indoor/inside-decoration.tsx"/>
+ <tileset firstgid="2065" source="../../tileset/indoor/inside-mobilier.tsx"/>
+ <tileset firstgid="3089" source="../../tileset/indoor/shop2.tsx"/>
+ <tileset firstgid="3188" source="../../tileset/indoor/shop.tsx"/>
+ <tileset firstgid="3738" source="../../tileset/indoor/indoor.tsx"/>
  <layer id="1" name="Walkable" width="11" height="9">
   <data encoding="base64" compression="zlib">
    eJxjYKANUOdhYNAAYk0eCF8bSOsAsS4Q6wGxPhAbQOWMgLQxEJtD+WZQtgUQO6FhdOAIFXdGknODsj2AtDcS9gFiXyD2Q1IbCGUHI4mFQdVFAHEkkngMlB0HpOOBOAGI04E4BQmnAnEaVDwDi3vxAQDFsw/N

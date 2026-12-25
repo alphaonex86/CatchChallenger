@@ -73,7 +73,7 @@ static std::string npcBucketKey(const std::string &buildingKind,const std::strin
 static void loadNpcLineBank()
 {
     npcLineBankLoaded=true;
-    const QString path=QCoreApplication::applicationDirPath()+"/npc-slots.json";
+    const QString path=QCoreApplication::applicationDirPath()+"/text/npc-slots.json";
     QFile file(path);
     if(!file.open(QFile::ReadOnly))
     {
@@ -591,7 +591,7 @@ static std::vector<LoadMapAll::TerrainRule> iniTerrainRuleList(const QVariant &v
 
 //QSettings reads a ";" as the start of a comment, so an unquoted "terrains=a;b"
 //silently keeps "a" alone. ";" is the separator the other ini files of the tool
-//use (settings.ini quotes those values), so say it instead of losing the list.
+//use (the settings quote those values), so say it instead of losing the list.
 static void warnUnquotedSemicolon(const QString &path)
 {
     QFile file(path);
@@ -751,7 +751,7 @@ void LoadMapAll::loadCityStyleOverrides()
 {
     cityStyleOverrideMap.clear();
     cityStyleOverridesLoaded=true;
-    const QString path=QCoreApplication::applicationDirPath()+"/cities-types.ini";
+    const QString path=QCoreApplication::applicationDirPath()+"/settings/cities-types.ini";
     if(!QFile::exists(path))
         return;
     QSettings file(path,QSettings::IniFormat);
@@ -858,6 +858,33 @@ bool LoadMapAll::terrainKeywordMatch(const std::string &terrainName,const std::s
     return terrainName.compare(0,keyword.size(),keyword)==0;
 }
 
+//the template folders under a decoration group, "<name>" or "<category>/<name>": a
+//folder holding no tmx but sub folders only sorts them
+QStringList LoadMapAll::decorationFolders(const QDir &groupDir)
+{
+    QStringList folders;
+    const QStringList names=groupDir.entryList(QDir::Dirs|QDir::NoDotAndDotDot,QDir::Name);
+    int nameIndex=0;
+    while(nameIndex<names.size())
+    {
+        const QDir folder(groupDir.absoluteFilePath(names.at(nameIndex)));
+        const QStringList subNames=folder.entryList(QDir::Dirs|QDir::NoDotAndDotDot,QDir::Name);
+        if(subNames.isEmpty() || !folder.entryList(QStringList("*.tmx"),QDir::Files).isEmpty())
+            folders << names.at(nameIndex);
+        else
+        {
+            int subIndex=0;
+            while(subIndex<subNames.size())
+            {
+                folders << names.at(nameIndex)+"/"+subNames.at(subIndex);
+                subIndex++;
+            }
+        }
+        nameIndex++;
+    }
+    return folders;
+}
+
 void LoadMapAll::scanDecorationTemplates(Tiled::Map &worldMap,const unsigned int mapWidth,const unsigned int mapHeight)
 {
     decorationGroups.clear();
@@ -878,7 +905,7 @@ void LoadMapAll::scanDecorationTemplates(Tiled::Map &worldMap,const unsigned int
             //for ground the player can stand on. how-use.ini "terrains=" narrows it.
             group.anyWalkable=(group.terrain=="walkable");
             const QDir groupDir(templateDir.absoluteFilePath(groupName));
-            const QStringList variantNames=groupDir.entryList(QDir::Dirs|QDir::NoDotAndDotDot,QDir::Name);
+            const QStringList variantNames=decorationFolders(groupDir);
             int variantIndex=0;
             while(variantIndex<variantNames.size())
             {

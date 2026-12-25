@@ -225,12 +225,21 @@ bool LoadMapAll::routeRoadPath(const Tiled::Map &worldMap,const unsigned int &ch
     return complete;
 }
 
+//the edge tiles between two terrains are not hidden: the path ends on them, so it
+//touches the beach it opens into
+static bool pathHidden(const Tiled::TileLayer * const walkable,const Tiled::TileLayer * const onGrass,
+                       const std::set<const Tiled::Tile *> &hiddenOn,const int x,const int y)
+{
+    return hiddenOn.find(walkable->cellAt(x,y).tile())!=hiddenOn.cend() && onGrass->cellAt(x,y).tile()==NULL;
+}
+
 void LoadMapAll::paintRoadPath(Tiled::Map &worldMap,const unsigned int &chunkX,const unsigned int &chunkY,
                                const SettingsAll::SettingsExtra &setting,const LoadMap::Terrain &terrain,
-                               const std::vector<unsigned char> &path)
+                               const std::set<const Tiled::Tile *> &hiddenOn,const std::vector<unsigned char> &path)
 {
     Tiled::TileLayer * const walkable=LoadMap::searchTileLayerByName(worldMap,"Walkable");
     Tiled::TileLayer * const onGrass=LoadMap::searchTileLayerByName(worldMap,"OnGrass");
+    const std::set<const Tiled::Tile *> ownBorder(terrain.transition_tile.cbegin(),terrain.transition_tile.cend());
     const unsigned int * const map=roadData[chunkX+chunkY*setting.mapXCount];
     const int width=(int)setting.mapWidth;
     const int height=(int)setting.mapHeight;
@@ -248,7 +257,8 @@ void LoadMapAll::paintRoadPath(Tiled::Map &worldMap,const unsigned int &chunkX,c
             //and shows nothing on a ground that is already its own terrain
             if(path.at(x+y*width)!=0
                     && map[x/(int)cellScale+y/(int)cellScale*(width/(int)cellScale)]==roadCodePath
-                    && walkable->cellAt(worldX,worldY).tile()!=terrain.tile)
+                    && walkable->cellAt(worldX,worldY).tile()!=terrain.tile
+                    && !pathHidden(walkable,onGrass,hiddenOn,worldX,worldY))
             {
                 unsigned int outside=0;
                 unsigned int bit=0;
@@ -264,7 +274,11 @@ void LoadMapAll::paintRoadPath(Tiled::Map &worldMap,const unsigned int &chunkX,c
                             const int nextY=y+stepY;
                             //beyond the border the next map goes on with the path
                             if(nextX>=0 && nextY>=0 && nextX<width && nextY<height)
-                                if(path.at(nextX+nextY*width)==0)
+                                if((path.at(nextX+nextY*width)==0
+                                        || pathHidden(walkable,onGrass,hiddenOn,worldX+stepX,worldY+stepY))
+                                        //ground of the same terrain: the path opens into it
+                                        && walkable->cellAt(worldX+stepX,worldY+stepY).tile()!=terrain.tile
+                                        && ownBorder.find(onGrass->cellAt(worldX+stepX,worldY+stepY).tile())==ownBorder.cend())
                                     outside|=(1u<<bit);
                             bit++;
                         }
@@ -311,8 +325,8 @@ unsigned int LoadMapAll::addRoadLedges(Tiled::Map &worldMap,const unsigned int &
                                        const SettingsAll::SettingsExtra &setting,Tiled::Tile * const ledgeTile,
                                        const std::vector<unsigned char> &path)
 {
-    static const unsigned int maxLedges=2;
-    static const int rowSpacing=4;
+    const int rowSpacing=(int)(setting.ledgeSpacing/cellScale);
+    const int minCells=(int)((setting.ledgeMinLength+cellScale-1)/cellScale);
     Tiled::TileLayer * const ledges=LoadMap::searchTileLayerByName(worldMap,"LedgesDown");
     Tiled::TileLayer * const grass=LoadMap::searchTileLayerByName(worldMap,"Grass");
     unsigned int * const map=roadData[chunkX+chunkY*setting.mapXCount];
@@ -337,6 +351,8 @@ unsigned int LoadMapAll::addRoadLedges(Tiled::Map &worldMap,const unsigned int &
         {
             const int left=cell;
             int gap=0;
+            int side=0;//cells since the path or the start of the run
+            bool longSide=false;
             bool straight=true;
             while(cell<cellWidth && roadCellFree(chunk,cell,row-1) && roadCellFree(chunk,cell,row)
                   && roadCellFree(chunk,cell,row+1))
@@ -345,14 +361,18 @@ unsigned int LoadMapAll::addRoadLedges(Tiled::Map &worldMap,const unsigned int &
                 if(pathOnCell(path,chunk.width,cell,y) || pathOnCell(path,chunk.width,cell,y+1))
                 {
                     gap++;
+                    longSide|=side>=minCells;
+                    side=0;
                     if(!pathOnCell(path,chunk.width,cell,y-1) || !pathOnCell(path,chunk.width,cell,y+2))
                         straight=false;
                 }
+                else
+                    side++;
                 cell++;
             }
             if(cell==left)
                 cell++;
-            else if(straight && gap>=1 && gap<=2 && cell-left-gap>=2)
+            else if(straight && gap>=1 && gap<=2 && (longSide || side>=minCells))
             {
                 LedgeLine line;
                 line.row=row;
@@ -364,7 +384,7 @@ unsigned int LoadMapAll::addRoadLedges(Tiled::Map &worldMap,const unsigned int &
         row++;
     }
     std::vector<int> usedRows;
-    while(!lines.empty() && usedRows.size()<maxLedges)
+    while(!lines.empty() && usedRows.size()<setting.ledgeMaxPerRoad)
     {
         const unsigned int picked=customRand("ledge-pick")%lines.size();
         const LedgeLine line=lines.at(picked);
@@ -383,21 +403,27 @@ unsigned int LoadMapAll::addRoadLedges(Tiled::Map &worldMap,const unsigned int &
             int cell=line.left;
             while(cell<line.right)
             {
-                if(!pathOnCell(path,chunk.width,cell,y))
-                {
-                    map[cell+line.row*cellWidth]|=roadCodeLedgeDown;
-                    int x=cell*(int)cellScale;
-                    while(x<(cell+1)*(int)cellScale)
+                int sideEnd=cell;
+                while(sideEnd<line.right && !pathOnCell(path,chunk.width,sideEnd,y))
+                    sideEnd++;
+                //a stub beside the path reads as a leftover: that side stays open
+                if(sideEnd-cell>=minCells)
+                    while(cell<sideEnd)
                     {
-                        ledges->setCell(chunk.originX+x,chunk.originY+y,Tiled::Cell(ledgeTile));
-                        grass->setCell(chunk.originX+x,chunk.originY+y,Tiled::Cell());
-                        markKeepClear(worldMap,chunk.originX+x,chunk.originY+y-1);
-                        markKeepClear(worldMap,chunk.originX+x,chunk.originY+y);
-                        markKeepClear(worldMap,chunk.originX+x,chunk.originY+y+1);
-                        x++;
+                        map[cell+line.row*cellWidth]|=roadCodeLedgeDown;
+                        int x=cell*(int)cellScale;
+                        while(x<(cell+1)*(int)cellScale)
+                        {
+                            ledges->setCell(chunk.originX+x,chunk.originY+y,Tiled::Cell(ledgeTile));
+                            grass->setCell(chunk.originX+x,chunk.originY+y,Tiled::Cell());
+                            markKeepClear(worldMap,chunk.originX+x,chunk.originY+y-1);
+                            markKeepClear(worldMap,chunk.originX+x,chunk.originY+y);
+                            markKeepClear(worldMap,chunk.originX+x,chunk.originY+y+1);
+                            x++;
+                        }
+                        cell++;
                     }
-                }
-                cell++;
+                cell=sideEnd+1;
             }
             usedRows.push_back(line.row);
         }

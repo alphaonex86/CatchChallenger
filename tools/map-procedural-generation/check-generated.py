@@ -9,7 +9,7 @@ Checks what the engine needs and what a player would notice:
     <a href="N"> points at a step the bot really has,
   * skins exist in the datapack, tilesets referenced by a map exist,
   * every town has a shop and a heal, every map holding water has its <water>
-    encounters, no one-way ledge closes the player in,
+    encounters, no one-way ledge closes the player in or is a stub,
   * NO franchise wording anywhere in the generated text (original content only).
 
 Usage: check-generated.py [dest-dir] [--datapack <dir>] [--label <name>]
@@ -229,6 +229,8 @@ def check_fight_lines(path, xmlPath, objects, layers, width, height, problems):
                 walked += 1
 
 
+# [road] ledge\minLength of settings/default/road.ini
+SHORTEST_LEDGE = 6
 LEDGE_DIRECTIONS = {"LedgesDown": (0, 1), "LedgesUp": (0, -1),
                     "LedgesLeft": (-1, 0), "LedgesRight": (1, 0)}
 
@@ -242,6 +244,19 @@ def ledge_cells(layers, width):
                 if gid:
                     cells[(index % width, index // width)] = LEDGE_DIRECTIONS[name]
     return cells
+
+
+def ledge_stubs(ledges, shortest):
+    """[(x, y, length)] of the horizontal ledges shorter than asked"""
+    stubs = []
+    for x, y in sorted(ledges):
+        if ledges[(x, y)][1] != 0 and ledges.get((x - 1, y)) != ledges[(x, y)]:
+            length = 1
+            while ledges.get((x + length, y)) == ledges[(x, y)]:
+                length += 1
+            if length < shortest:
+                stubs.append((x, y, length))
+    return stubs
 
 
 def flood(starts, layers, width, height, ledges, backward):
@@ -259,10 +274,14 @@ def flood(starts, layers, width, height, ledges, backward):
     return seen
 
 
-def check_ledges(path, layers, width, height, problems):
+def check_ledges(path, layers, width, height, shortest, problems):
     """a ledge is one-way: whoever jumps it must still find a way off the map"""
     ledges = ledge_cells(layers, width)
     if ledges:
+        stubs = ledge_stubs(ledges, shortest)
+        if stubs:
+            problems.append((path, "%d ledge(s) too short, first %d,%d is %d tile(s)"
+                             % ((len(stubs),) + stubs[0])))
         exits = [(x, y) for x in range(width) for y in range(height)
                  if (x in (0, width - 1) or y in (0, height - 1))
                  and not blocked(layers, width, height, x, y)
@@ -312,6 +331,8 @@ def main():
                         help="datapack root the skins are taken from")
     parser.add_argument("--label", default=None,
                         help="map label to check when dest holds several (an installed datapack)")
+    parser.add_argument("--shortest-ledge", type=int, default=SHORTEST_LEDGE,
+                        help="[road] ledge\\minLength the world was made with (default %(default)s)")
     arguments = parser.parse_args()
     #the generator resolves its map label from its settings, so read it back off disk
     label, root = generated_label.find(arguments.dest, arguments.label)
@@ -340,7 +361,7 @@ def main():
             check_town(root, town, problems)
     for path in sorted(maps):
         width, height, layers, objects = maps[path]
-        ledges += check_ledges(path, layers, width, height, problems)
+        ledges += check_ledges(path, layers, width, height, arguments.shortest_ledge, problems)
         folder = os.path.dirname(path)
         exits = 0
         botCells = {}

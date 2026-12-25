@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" compressionlevel="6" width="11" height="10" tilewidth="16" tileheight="16" infinite="0" nextlayerid="5" nextobjectid="10">
- <tileset firstgid="1" source="../../../tileset/invisible.tsx"/>
- <tileset firstgid="17" source="../../../tileset/heal4.tsx"/>
- <tileset firstgid="87" source="../../../tileset/building-small.tsx"/>
- <tileset firstgid="1111" source="../../../tileset/houses2.tsx"/>
- <tileset firstgid="1795" source="../../../tileset/building3.tsx"/>
+ <tileset firstgid="1" source="../../../tileset/marker/invisible.tsx"/>
+ <tileset firstgid="17" source="../../../tileset/building/heal4.tsx"/>
+ <tileset firstgid="87" source="../../../tileset/building/building-small.tsx"/>
+ <tileset firstgid="1111" source="../../../tileset/building/houses2.tsx"/>
+ <tileset firstgid="1795" source="../../../tileset/building/building3.tsx"/>
  <layer id="4" name="OnGrass" width="11" height="10">
   <data encoding="base64" compression="zlib">
    eJxjYKAMLGJkYFjMSL7+Wg4I/R9oxn0gfgDED3GYB1NLirn2TAwM8kzEqSXF3EAOTEwNc9FBKlA8Aw1nATEA8a0NTA==

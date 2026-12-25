@@ -3,8 +3,8 @@
  <properties>
   <property name="type" value="indoor"/>
  </properties>
- <tileset firstgid="1" source="../../../tileset/indoor.tsx"/>
- <tileset firstgid="622" source="../../../tileset/invisible.tsx"/>
+ <tileset firstgid="1" source="../../../tileset/indoor/indoor.tsx"/>
+ <tileset firstgid="622" source="../../../tileset/marker/invisible.tsx"/>
  <layer id="1" name="Walkable" width="12" height="10">
   <data encoding="base64" compression="zstd">
    KLUv/WDgAA0BAEgAAwIAAAIChQEIAICGmQjgOOgrKfRUKNjJ+KykxUzuCg==

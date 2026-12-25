@@ -3,10 +3,64 @@
 #include "LoadMapAll.h"
 
 #include <iostream>
+#include <QCoreApplication>
+#include <QDir>
 #include <QFile>
 #include <QTextStream>
 #include <QDebug>
 #include <QXmlStreamReader>
+
+bool SettingsAll::mergeSettings(const QString &source,QSettings &run,const bool &overriding)
+{
+    QStringList files;
+    if(QFileInfo(source).isDir())
+    {
+        const QDir folder(source);
+        const QStringList names=folder.entryList(QStringList("*.ini"),QDir::Files,QDir::Name);
+        int nameIndex=0;
+        while(nameIndex<names.size())
+        {
+            files << folder.absoluteFilePath(names.at(nameIndex));
+            nameIndex++;
+        }
+    }
+    else if(QFile::exists(source))
+        files << source;
+    if(files.isEmpty())
+    {
+        std::cerr << "No settings at " << source.toStdString() << std::endl;
+        return false;
+    }
+    bool ok=true;
+    int fileIndex=0;
+    while(fileIndex<files.size())
+    {
+        const std::string name=files.at(fileIndex).toStdString();
+        const QSettings file(files.at(fileIndex),QSettings::IniFormat);
+        const QStringList keys=file.allKeys();
+        if(file.status()!=QSettings::NoError)
+        {
+            std::cerr << name << " is not a valid ini file" << std::endl;
+            ok=false;
+        }
+        int keyIndex=0;
+        while(keyIndex<keys.size())
+        {
+            const QString &key=keys.at(keyIndex);
+            if(!overriding && run.contains(key))
+            {
+                std::cerr << name << ": " << key.toStdString() << " is already set by another file" << std::endl;
+                ok=false;
+            }
+            if(overriding && !run.contains(key))
+                std::cerr << name << ": " << key.toStdString() << " is a new key, check its spelling" << std::endl;
+            run.setValue(key,file.value(key));
+            keyIndex++;
+        }
+        fileIndex++;
+    }
+    return ok;
+}
 
 void SettingsAll::putDefaultSettings(QSettings &settings)
 {
@@ -228,7 +282,7 @@ void SettingsAll::populateSettings(QSettings &settings, SettingsAll::SettingsExt
         config.waterBoatPercent=100;
     config.waterHarbourChunkRadius=settings.value("harbourChunkRadius",3).toUInt();
     config.waterCoastalChunkRadius=settings.value("coastalChunkRadius",1).toUInt();
-    //0 = no shortcut at all: it is an OPT-IN, the shipped settings.ini asks for it
+    //0 = no shortcut at all: it is an OPT-IN, the shipped settings ask for it
     config.waterBorderTile=settings.value("borderTile","").toString();
     config.waterChannelHalfWidth=settings.value("channelHalfWidth",6).toUInt();
     config.waterWanderAmplitude=settings.value("wanderAmplitude",3).toUInt();
@@ -361,6 +415,11 @@ void SettingsAll::populateSettings(QSettings &settings, SettingsAll::SettingsExt
     settings.beginGroup("ledge");
     config.doledge=settings.value("doledge").toBool();
     config.ledgebottom=settings.value("ledgebottom").toUInt();
+    config.ledgeMinLength=settings.value("minLength",6).toUInt();
+    if(config.ledgeMinLength<1)
+        config.ledgeMinLength=1;
+    config.ledgeSpacing=settings.value("spacing",8).toUInt();
+    config.ledgeMaxPerRoad=settings.value("maxPerRoad",2).toUInt();
     config.ledgechance=settings.value("ledgechance").toFloat();
     settings.endGroup();
 
@@ -388,6 +447,7 @@ void SettingsAll::populateSettings(QSettings &settings, SettingsAll::SettingsExt
     config.roadExtraSpacePercentMax=settings.value("extraSpacePercentMax",65).toUInt();
     config.roadExtraSpacePercentVariance=settings.value("extraSpacePercentVariance",100).toUInt();
     config.roadPathTerrain=settings.value("pathTerrain","sand2").toString();
+    config.roadPathHiddenOn=settings.value("pathHiddenOn","sand").toString().split(",",Qt::SkipEmptyParts);
     config.roadGrassCrossingPercent=settings.value("grassCrossingPercent",50).toUInt();
     if(config.roadExtraSpacePercentMin>100)
         config.roadExtraSpacePercentMin=100;
@@ -704,7 +764,7 @@ void SettingsAll::populateSettings(QSettings &settings, SettingsAll::SettingsExt
     settings.endGroup();
 
     {
-        QFile inputFile("cities.txt");
+        QFile inputFile(QCoreApplication::applicationDirPath()+"/text/cities.txt");
         if(inputFile.open(QIODevice::ReadOnly))
         {
             QTextStream in(&inputFile);
@@ -716,9 +776,11 @@ void SettingsAll::populateSettings(QSettings &settings, SettingsAll::SettingsExt
             }
             inputFile.close();
         }
+        else
+            std::cerr << "Unable to read " << inputFile.fileName().toStdString() << std::endl;
     }
     {
-        QFile inputFile("dialog.txt");
+        QFile inputFile(QCoreApplication::applicationDirPath()+"/text/dialog.txt");
         if(inputFile.open(QIODevice::ReadOnly))
         {
             QTextStream in(&inputFile);
@@ -730,5 +792,7 @@ void SettingsAll::populateSettings(QSettings &settings, SettingsAll::SettingsExt
             }
             inputFile.close();
         }
+        else
+            std::cerr << "Unable to read " << inputFile.fileName().toStdString() << std::endl;
     }
 }

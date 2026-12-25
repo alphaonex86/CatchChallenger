@@ -1,10 +1,10 @@
 # map-procedural-generation — TODO
 
 What is left to make the generated world better, split by who can do it. Every
-number here was measured on a full run (107 cities / 617 maps, `settings.ini` of
-`build/release`), not estimated.
+number here was measured on a full run (86 cities / 856 maps, `settings/default/`),
+not estimated.
 
-State of the generator today: 617 maps, 652 teleports, **0 problem** from
+State of the generator today: 856 maps, 1092 teleports, **0 problem** from
 `check-generated.py`, every monster / item / music / zone / border / start
 reference resolves, two runs are byte identical, and the engine map loader is
 silent over a 50 map sample.
@@ -18,9 +18,9 @@ A sign tile next to the heal / shop / gym entrance (today a sign only sits at th
 town entrances). The trees and the flower beds of a town are done.
 
 ### 1.2 Road and townsfolk lines in the reviewed bank
-**Why:** the interiors take their text from `npc-slots.json` (173 buckets, 1384
+**Why:** the interiors take their text from `text/npc-slots.json` (173 buckets, 1384
 reviewed lines), but the road trainers and the town NPCs still take theirs
-straight from `dialog.txt`, so they are not part of what a human validates.
+straight from `text/dialog.txt`, so they are not part of what a human validates.
 
 **What:** record their slots the same way (`emitRoadBotsForChunk`,
 `addCityTownsfolk` / `emitCityBotsForChunk` -> `npc-requests.json` with a bucket
@@ -59,7 +59,7 @@ shows the same house again and again:
 it on disk, nothing to change. It needs:
 * one exterior tmx (any name that is not `floor-*`), 16x16 tiles, layers
   `OnGrass` / `Collisions` / `WalkBehind`, tilesets referenced relatively
-  (`../../../tileset/x.tsx`),
+  (`../../../tileset/<category>/x.tsx`),
 * `floor-0.tmx` (the interior) + `floor-0.xml` (the bot/step skeleton: which bot
   runs which step types — every content is regenerated per city),
 * run `python3 template-check.py --fix`: it writes the door and the exit, checks
@@ -70,13 +70,19 @@ front...), not a colour change.
 
 ### 2.2 Town furniture
 No template exists for: benches, fences, lamp posts, wells, market stalls,
-statues, fountains. Drawn as a small tmx like `flowers.tmx`, the decoration pass
+statues, fountains. Drawn as a small tmx like `on-walkable/flower/bed/bed.tmx`, the decoration pass
 of 1.1 can place them.
 
 ### 2.3 Small details
 * a SHELL (and a starfish...) for the beach: no sheet holds one. Drawn as a 1x1 tmx,
-  copy `template/on-walkable/beach-rope/` and change the tile, no code to write,
+  copy `template/on-walkable/beach/rope/` and change the tile, no code to write,
 * a tree for the mountain and the snow: their towns get no grove without it.
+
+* the street of a small town is pale grass whatever the ground, it reads badly on the
+  snow and the mountain: a paved `template/city-small.tmx` per terrain.
+
+An offline image model may DRAW these, under the conditions of the art rule of
+CLAUDE.md. The generator never calls it.
 
 ### 2.4 Missing datapack assets referenced by the templates
 * `music/gym.opus` does not exist (the templates asked for it, the generator
@@ -93,4 +99,4 @@ of 1.1 can place them.
   talked to an NPC and fought a gym in the generated world.
 * **Full engine load.** The map loader was only exercised over a 50 map sample
   (through `map2png`). Loading the whole generated datapack with the server would
-  cover the 617 maps at once.
+  cover the 856 maps at once.

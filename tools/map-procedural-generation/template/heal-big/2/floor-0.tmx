@@ -3,10 +3,10 @@
  <properties>
   <property name="type" value="indoor"/>
  </properties>
- <tileset firstgid="1" source="../../../tileset/invisible.tsx"/>
- <tileset firstgid="17" source="../../../tileset/heal.tsx"/>
- <tileset firstgid="397" source="../../../tileset/heal2.tsx"/>
- <tileset firstgid="1623" source="../../../tileset/indoor.tsx"/>
+ <tileset firstgid="1" source="../../../tileset/marker/invisible.tsx"/>
+ <tileset firstgid="17" source="../../../tileset/indoor/heal.tsx"/>
+ <tileset firstgid="397" source="../../../tileset/indoor/heal2.tsx"/>
+ <tileset firstgid="1623" source="../../../tileset/indoor/indoor.tsx"/>
  <layer id="1" name="Walkable" width="25" height="21">
   <data encoding="base64" compression="zlib">
    eJzd0klIVVEYwPF736VFzg0mugic5zHTUlObBwiKJm0eINS00kU2K7aroLmgAZpWLm1YVFIhQYs0dw0rK1oILWyyrBT/j3cu9+vw3n2Juw78ON93z3e+c969zzD+j/HYNIwneGr68i41PzOdmufm33teaHmvluujwuPwl/ex/53W46OW94v8U4Dz7H72GBR1Q8QFrM9AoaobUev2c7k+QevlHSE8C0WYWotgjkSUn9po9SxGzbHMcX7q9JFITRKSkYJUpCFd7c1kzkI2cpCLPORr95+JIhRjFmajBKXiDvY3qNTutdIzfnJUkVf/w293G7Xsr3Pp0cha0zjPaGP/MZcex1k7gZOi5hTxaZzBWZzDeVzARVwStZeJr+Aqronn14lv4CZu4TZe4bV2l/YgeQf5HdzFPdwX60mWYTwgf4hH6AxwRleQvNvj6MFLFWdYzjnyTPuMN3gb5Pu8Z/2D6F8pemVYgfcNUPsZX/AV3/Adg/iBnxjCL/zGHwxjZAz/l4mcH4JQhCEcEYhEFCZhMqZgKqIxDTEu954u1uKJE5Bo+d5bMlKQijSkW753kIksZCMHuchDvuhVKOJi1c+rBKUowxyUo8Lyvee5mIf5WICFWITFWIKlWKZqvZaLM1aIeBXxaqzBWqxDFaqxHhuwEZuwGVuwFduwHTtEr50qrmGuRR12oR4N2I092ItGNGGfphn7cQAHcQiHcQRH0YJWl2/kb3SajrGMUcI2dBk=

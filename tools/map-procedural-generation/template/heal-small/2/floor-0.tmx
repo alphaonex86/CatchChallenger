@@ -3,10 +3,10 @@
  <properties>
   <property name="type" value="indoor"/>
  </properties>
- <tileset firstgid="1" source="../../../tileset/invisible.tsx"/>
- <tileset firstgid="17" source="../../../tileset/heal.tsx"/>
- <tileset firstgid="397" source="../../../tileset/heal3.tsx"/>
- <tileset firstgid="1348" source="../../../tileset/indoor.tsx"/>
+ <tileset firstgid="1" source="../../../tileset/marker/invisible.tsx"/>
+ <tileset firstgid="17" source="../../../tileset/indoor/heal.tsx"/>
+ <tileset firstgid="397" source="../../../tileset/indoor/heal3.tsx"/>
+ <tileset firstgid="1348" source="../../../tileset/indoor/indoor.tsx"/>
  <layer id="1" name="Walkable" width="15" height="9">
   <data encoding="base64" compression="zlib">
    eJxjYBg48IwRlY0NYwO70ORx6cWmfxcetdj0wujrjKTpRTbjLZF60f2C7ObvQPwDiH8C8S80ff9whBOlAAAt8Tom

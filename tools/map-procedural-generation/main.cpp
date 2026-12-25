@@ -71,11 +71,11 @@ int main(int argc, char *argv[])
     a.setApplicationName(QStringLiteral("map-procedural-generation"));
     a.setApplicationVersion(QStringLiteral("1.0"));
 
-    //Optional "--config <path>" selects a per-datapack settings file so the same
-    //binary can target different datapacks (each datapack needs its own tile
-    //indices / tileset paths / item & monster ids). Defaults to settings.ini next
-    //to the binary.
-    QString settingsPath=QCoreApplication::applicationDirPath()+"/settings.ini";
+    //"--config <folder or file>" selects the settings of another datapack (tile
+    //indices, tileset paths, item & monster ids), settings/default/ else.
+    //"--override <folder or file>", repeatable: only the keys that differ
+    QString settingsPath=QCoreApplication::applicationDirPath()+"/settings/default";
+    QStringList overridePaths;
     QString datapackPath;
     {
         const QStringList args=a.arguments();
@@ -85,6 +85,11 @@ int main(int argc, char *argv[])
             if((args.at(ai)=="--config" || args.at(ai)=="-c") && ai+1<args.size())
             {
                 settingsPath=args.at(ai+1);
+                ai++;
+            }
+            else if((args.at(ai)=="--override" || args.at(ai)=="-o") && ai+1<args.size())
+            {
+                overridePaths << args.at(ai+1);
                 ai++;
             }
             //"--datapack <dir>": stage the tilesets of that datapack into dest/
@@ -113,17 +118,8 @@ int main(int argc, char *argv[])
     }
     if(!LoadMap::stageTilesetPool(QCoreApplication::applicationDirPath()+"/tileset"))
         return 1;
-    if(!QFile::exists(settingsPath))
-    {
-        std::cerr << "No settings file at " << settingsPath.toStdString()
-                  << " (build the map-procedural-generation-runtime target, or pass --config <file>)" << std::endl;
-        return 1;
-    }
-    //QSettings WRITES BACK on sync: putDefaultSettings adds any key the file does
-    //not have yet, and QSettings then rewrites the whole file — which strips every
-    //comment out of the operator's config. The generator reads the settings, it
-    //has no business editing them, so it works on a COPY and the checked-in
-    //settings.ini keeps its comments whatever defaults are added later.
+    //the generator reads the settings, it has no business editing them: QSettings
+    //writes back the missing defaults, so everything is merged into a run file
     const QString settingsRunPath=QCoreApplication::applicationDirPath()+"/settings-run.ini";
     if(QFile::exists(settingsRunPath))
         if(!QFile::remove(settingsRunPath))
@@ -131,15 +127,17 @@ int main(int argc, char *argv[])
             std::cerr << "Unable to replace " << settingsRunPath.toStdString() << std::endl;
             return 1;
         }
-    if(!QFile::copy(settingsPath,settingsRunPath))
-    {
-        std::cerr << "Unable to copy " << settingsPath.toStdString()
-                  << " to " << settingsRunPath.toStdString() << std::endl;
-        return 1;
-    }
-    //IniFormat, not NativeFormat: NativeFormat only means "ini file" on Unix — on
-    //Windows it is the system REGISTRY and the file would be silently ignored
+    //IniFormat, not NativeFormat: on Windows that one is the system REGISTRY
     QSettings settings(settingsRunPath,QSettings::IniFormat);
+    if(!SettingsAll::mergeSettings(settingsPath,settings,false))
+        return 1;
+    int overrideIndex=0;
+    while(overrideIndex<overridePaths.size())
+    {
+        if(!SettingsAll::mergeSettings(overridePaths.at(overrideIndex),settings,true))
+            return 1;
+        overrideIndex++;
+    }
     //the label the world is written under, once, for every path below
     LoadMap::resolveMainCode(settings);
     std::cout << "Generating the map label \"" << LoadMap::mainCode().toStdString() << "\"" << std::endl;
@@ -181,7 +179,7 @@ int main(int argc, char *argv[])
     {
         //no <options> block here: the generator settings are neither read by the engine nor
         //useful to the player who receives this datapack, and they don't allow rebuilding
-        //another server either. The settings stay in settings.ini, next to the generator.
+        //another server either. The settings stay in settings/, next to the generator.
         QString content("<?xml version='1.0'?>\n"
                             "<informations color=\"#23c71f\">\n"
                             "    <name>Generated map</name>\n"

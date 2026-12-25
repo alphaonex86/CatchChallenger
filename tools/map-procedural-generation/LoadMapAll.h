@@ -4,6 +4,7 @@
 #include "../map-procedural-generation-terrain/VoronioForTiledMapTmx.h"
 //every pass of the generator draws with customRand("<what for>"), never rand()
 #include "../map-procedural-generation-terrain/CustomRand.h"
+#include <QDir>
 #include <libtiled/map.h>
 #include <libtiled/mapobject.h>
 #include "../../general/base/cpp11addition.hpp"
@@ -233,7 +234,7 @@ public:
     //  terrains="grass;sand" ; optional, empty = any terrain
     //  cityTypes=big,medium  ; optional, empty = any city size
     //A list is separated by ";" or ",". A ";" MUST be inside quotes, like the
-    //lists of settings.ini: QSettings reads an unquoted one as the start of a
+    //lists of the settings: QSettings reads an unquoted one as the start of a
     //comment and the rest of the line is lost (said aloud, never silently).
     //One "terrains" entry is a terrain name, or "<terrain>-><neighbour>": the
     //ground must be <terrain> AND touch <neighbour>. The list is an OR, so
@@ -315,7 +316,7 @@ public:
     //In both cases the how-use.ini "terrains=" rules narrow it further.
     struct DecorationVariant
     {
-        std::string folder;//"on-walkable/big-tree"
+        std::string folder;//"on-walkable/tree/big"
         MapBrush::MapTemplate mapTemplate;
         TemplateUse use;
     };
@@ -327,6 +328,7 @@ public:
         std::vector<DecorationVariant> variants;
     };
     static std::vector<DecorationGroup> decorationGroups;
+    static QStringList decorationFolders(const QDir &groupDir);
     static void scanDecorationTemplates(Tiled::Map &worldMap,const unsigned int mapWidth,const unsigned int mapHeight);
     //brush the decorations of every chunk, on the cells that match.
     //Runs BEFORE the vegetation so a decoration can mask the trees off itself.
@@ -376,6 +378,7 @@ public:
                               const SettingsAll::SettingsExtra &setting,std::vector<unsigned char> &path);
     static void paintRoadPath(Tiled::Map &worldMap,const unsigned int &chunkX,const unsigned int &chunkY,
                               const SettingsAll::SettingsExtra &setting,const LoadMap::Terrain &terrain,
+                              const std::set<const Tiled::Tile *> &hiddenOn,
                               const std::vector<unsigned char> &path);
     //one-way lines across the road, open only where the path goes; returns how many
     static unsigned int addRoadLedges(Tiled::Map &worldMap,const unsigned int &chunkX,const unsigned int &chunkY,

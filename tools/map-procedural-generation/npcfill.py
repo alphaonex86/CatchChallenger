@@ -37,7 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import franchise_denylist
 
-BANK_FILE = os.path.join(HERE, "npc-slots.json")
+BANK_FILE = os.path.join(HERE, "text", "npc-slots.json")
 DEFAULT_DEST = os.path.join(HERE, "build", "release", "dest")
 DEFAULT_MODEL = "mistral-small-4:119b"
 LINES_PER_BUCKET = 8

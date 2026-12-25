@@ -1,6 +1,7 @@
 #include "LoadMap.h"
 
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QSet>
@@ -119,7 +120,26 @@ bool LoadMap::stageTilesetPool(const QString &sourceDir)
     const QDir source(sourceDir);
     if(!source.exists())
         return true;//nothing to stage from, not an error: the pool may already be filled
-    const QStringList files=source.entryList(QDir::Files,QDir::Name);
+    //the source may be sorted in sub folders, the pool is flat: a sheet is known by
+    //its file name
+    QStringList files;
+    {
+        QSet<QString> names;
+        QDirIterator iterator(source.absolutePath(),QDir::Files,QDirIterator::Subdirectories);
+        while(iterator.hasNext())
+        {
+            files << source.relativeFilePath(iterator.next());
+            const QString name=QFileInfo(files.last()).fileName();
+            if(names.contains(name))
+            {
+                std::cerr << "Two tileset files named " << name.toStdString() << " under "
+                          << source.absolutePath().toStdString() << std::endl;
+                return false;
+            }
+            names.insert(name);
+        }
+        files.sort();
+    }
     const QStringList destinations=tilesetPoolDirs();
     unsigned int staged=0;
     int destinationIndex=0;
@@ -134,7 +154,7 @@ bool LoadMap::stageTilesetPool(const QString &sourceDir)
         int fileIndex=0;
         while(fileIndex<files.size())
         {
-            const QString target=destination+files.at(fileIndex);
+            const QString target=destination+QFileInfo(files.at(fileIndex)).fileName();
             //never overwrite: the first stager wins, so --datapack keeps priority
             //over the tilesets the tool ships itself
             if(!QFile::exists(target))

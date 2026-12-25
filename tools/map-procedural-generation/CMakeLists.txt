@@ -70,41 +70,17 @@ set(CC_RUNTIME_STAGE_COMMANDS)
 # sources, so a template edited on either side is the same file and a folder
 # deleted from the sources disappears here too. They were rm -rf'd and copied
 # again on every build, so nothing local can be lost by replacing that copy.
-foreach(runtimeDir template skin tileset)
+foreach(runtimeDir template skin tileset settings text minimap)
     list(APPEND CC_RUNTIME_STAGE_COMMANDS
         COMMAND ${CMAKE_COMMAND} -DSOURCE=${CMAKE_CURRENT_LIST_DIR}/${runtimeDir}
                 -DDESTINATION=$<TARGET_FILE_DIR:map-procedural-generation>/${runtimeDir}
                 -DREPLACE=1 -P ${CC_REPO_ROOT}/general/link-runtime.cmake)
 endforeach()
-# npc-slots.json is the REVIEWED npc line bank (git tracked): it is copied on
-# every build, so what the generator writes is what was validated in the repo.
-foreach(runtimeFile cities.txt cities-types.ini dialog.txt npc-slots.json informations.xml start.xml
-                    boat.png
-                    minimap-1way-water.png minimap-2way1-water.png
-                    minimap-2way2-water.png minimap-3way-water.png
-                    minimap-4way-water.png
-                    minimap-1way.png minimap-2way1.png minimap-2way2.png
-                    minimap-3way.png minimap-4way.png minimap-citybig.png
-                    minimap-citymedium.png minimap-citysmall.png
-                    miniMapColor.png)
-    list(APPEND CC_RUNTIME_STAGE_COMMANDS
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                ${CMAKE_CURRENT_LIST_DIR}/${runtimeFile}
-                $<TARGET_FILE_DIR:map-procedural-generation>/${runtimeFile})
-endforeach()
-# The config files are LINKED too, so there is ONE of each: editing the
-# checked-in settings.ini is editing what every build directory runs. Both hold
-# maincode already, so the write-back of the generator changes nothing in them.
-# settings.ini keeps an existing build-local file (it may hold local edits, the
-# cmake message says how to opt in); settings-reference.ini was overwritten on
-# every build anyway, so it is replaced.
+# read by the minimap code shared with the terrain generator, next to the binary
 list(APPEND CC_RUNTIME_STAGE_COMMANDS
-    COMMAND ${CMAKE_COMMAND} -DSOURCE=${CMAKE_CURRENT_LIST_DIR}/settings.ini
-            -DDESTINATION=$<TARGET_FILE_DIR:map-procedural-generation>/settings.ini
-            -P ${CC_REPO_ROOT}/general/link-runtime.cmake
-    COMMAND ${CMAKE_COMMAND} -DSOURCE=${CMAKE_CURRENT_LIST_DIR}/settings-reference.ini
-            -DDESTINATION=$<TARGET_FILE_DIR:map-procedural-generation>/settings-reference.ini
-            -DREPLACE=1 -P ${CC_REPO_ROOT}/general/link-runtime.cmake)
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            ${CMAKE_CURRENT_LIST_DIR}/minimap/miniMapColor.png
+            $<TARGET_FILE_DIR:map-procedural-generation>/miniMapColor.png)
 add_custom_target(map-procedural-generation-runtime ALL
     ${CC_RUNTIME_STAGE_COMMANDS}
     COMMENT "Staging template/ skin/ tileset/ and the inputs next to the binary")

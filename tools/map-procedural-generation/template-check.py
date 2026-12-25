@@ -409,7 +409,7 @@ def check_objects(path, text, problems, warnings, fixes):
                 warnings.append((path, "skin not in skin/: " + props["skin"] +
                                  " (bot id " + props.get("id", "?") +
                                  ") - the generator remaps it to the role "
-                                 "skin of settings.ini"))
+                                 "skin of settings/default/npc.ini"))
     #the engine recognises a teleport ONLY by its type (Map_loaderMain.cpp
     #reads "teleport on push"/"teleport on it"/"door"), so a Moving object
     #carrying map+x+y with NO type is a door that lost its type: it shows in
@@ -779,7 +779,7 @@ def fix_variant(folder, exterior, floors, fixes, warnings, apply_fix):
                                   "marker tiles of the objects)"))
                     floor_text = (floor_text[:first.start()] +
                                   ' <tileset firstgid="1" source="' +
-                                  "../" * depth + 'tileset/invisible.tsx"/>\n' +
+                                  "../" * depth + 'tileset/marker/invisible.tsx"/>\n' +
                                   floor_text[first.start():])
             gid = invisible_gid(floor_text)
             fixes.append((floor_path, "empty interior: one villager added at "
@@ -875,8 +875,18 @@ def main():
     infos = []
     groups = sorted(d for d in os.listdir(args.template_dir)
                     if os.path.isdir(os.path.join(args.template_dir, d)))
+    #a decoration may be sorted in a category: on-walkable/flower/bed
+    for group in list(groups):
+        if group.startswith("on-") or group == "sea":
+            for category in sorted(os.listdir(os.path.join(args.template_dir, group))):
+                folder = os.path.join(args.template_dir, group, category)
+                if os.path.isdir(folder) and not any(name.endswith(".tmx")
+                                                     for name in os.listdir(folder)):
+                    groups.append(os.path.join(group, category))
     for group in groups:
         for label, folder in variants(os.path.join(args.template_dir, group)):
+            if os.path.relpath(folder, args.template_dir) in groups:
+                continue
             name = group + ("/" + label if label else "")
             #the exterior is the tmx that is not a floor (building-house.tmx,
             #building-heal.tmx, gym-building.tmx...)
@@ -887,7 +897,7 @@ def main():
                             if f.startswith("floor-") and f.endswith(".tmx"))
             #a DECORATION is only brushed: template/on-<terrain>/ and template/sea/
             #wire no door and have no interior, so neither is missing here
-            decoration = group.startswith("on-") or group == "sea"
+            decoration = group.startswith("on-") or group.split(os.sep)[0] == "sea"
             if not floors and not decoration:
                 problems.append((folder, "no floor-N.tmx interior"))
             if len(exteriors) > 1:

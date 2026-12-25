@@ -1146,9 +1146,7 @@ void LoadMapAll::generateGymTilesets(const SettingsAll::SettingsExtra &setting)
         return;
     //blue gym sprite sheet: the building on top, then the recolorable parts
     //(roof + door) drawn again exactly 128px below their building position
-    QString srcPath("tileset/gym.png");
-    if(!QFile::exists(srcPath))
-        srcPath=QCoreApplication::applicationDirPath()+"/../../tileset/gym.png";
+    const QString srcPath=QCoreApplication::applicationDirPath()+"/tileset/building/gym.png";
     QImage src(srcPath);
     if(src.isNull())
     {
@@ -3477,6 +3475,7 @@ void LoadMapAll::addRoadContent(Tiled::Map &worldMap, const SettingsAll::Setting
     unsigned int ledgeCount=0;
     unsigned int unjoinedPathCount=0;
     const LoadMap::Terrain *pathTerrain=NULL;
+    std::set<const Tiled::Tile *> pathHiddenOn;
     Tiled::Cell empty;
     empty.setTile(nullptr);
     empty.setFlippedHorizontally(false);
@@ -3511,6 +3510,8 @@ void LoadMapAll::addRoadContent(Tiled::Map &worldMap, const SettingsAll::Setting
         {
             if(terrains.at(terrainIndex)->terrainName==setting.roadPathTerrain)
                 pathTerrain=terrains.at(terrainIndex);
+            if(setting.roadPathHiddenOn.contains(terrains.at(terrainIndex)->terrainName))
+                pathHiddenOn.insert(terrains.at(terrainIndex)->tile);
             terrainIndex++;
         }
         if(pathTerrain==NULL)
@@ -3955,7 +3956,7 @@ void LoadMapAll::addRoadContent(Tiled::Map &worldMap, const SettingsAll::Setting
                     if(!routeRoadPath(worldMap,x,y,setting,path))
                         unjoinedPathCount++;
                     if(pathTerrain!=NULL)
-                        paintRoadPath(worldMap,x,y,setting,*pathTerrain,path);
+                        paintRoadPath(worldMap,x,y,setting,*pathTerrain,pathHiddenOn,path);
                     if(setting.doledge)
                         ledgeCount+=addRoadLedges(worldMap,x,y,setting,mainTileset->tileAt(setting.ledgebottom),path);
                 }
@@ -4697,8 +4698,9 @@ void LoadMapAll::addTerrainDecorations(Tiled::Map &worldMap,const SettingsAll::S
                                                               MapBrush::mapMask,true);
                                         //the vegetation comes after: keep it off the
                                         //decoration so a tree cannot bury it
+                                        //(one row more: a tree below hangs over it)
                                         int maskY=0;
-                                        while(maskY<height)
+                                        while(maskY<=height)
                                         {
                                             int maskX=0;
                                             while(maskX<width)
