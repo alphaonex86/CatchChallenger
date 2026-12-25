@@ -431,6 +431,9 @@ void CharacterList::updateCharacterList()
                     }
                 }
                 CatchChallenger::CharacterEntry ce;
+                ce.character_id=0;
+                ce.delete_time_left=0;
+                ce.last_connect=QDateTime::currentMSecsSinceEpoch()/1000;
                 ce.pseudo=pseudo;
                 ce.charactersGroupIndex=monsterGroupId;
                 ce.skinId=skinId;

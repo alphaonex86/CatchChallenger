@@ -86,12 +86,12 @@ Api_protocol::~Api_protocol()
     //std::cout << "Api_protocol::~Api_protocol()";
     if(player_informations.encyclopedia_monster!=NULL)
     {
-        delete player_informations.encyclopedia_monster;
+        free(player_informations.encyclopedia_monster);
         player_informations.encyclopedia_monster=NULL;
     }
     if(player_informations.encyclopedia_item!=NULL)
     {
-        delete player_informations.encyclopedia_item;
+        free(player_informations.encyclopedia_item);
         player_informations.encyclopedia_item=NULL;
     }
 }
@@ -102,12 +102,12 @@ bool Api_protocol::disconnectClient()
     character_selected=false;
     if(player_informations.encyclopedia_monster!=NULL)
     {
-        delete player_informations.encyclopedia_monster;
+        free(player_informations.encyclopedia_monster);
         player_informations.encyclopedia_monster=NULL;
     }
     if(player_informations.encyclopedia_item!=NULL)
     {
-        delete player_informations.encyclopedia_item;
+        free(player_informations.encyclopedia_item);
         player_informations.encyclopedia_item=NULL;
     }
     return true;
@@ -1947,17 +1947,17 @@ void Api_protocol::resetAll()
     seedDatapackCodes();
     if(player_informations.recipes!=NULL)
     {
-        delete player_informations.recipes;
+        free(player_informations.recipes);
         player_informations.recipes=NULL;
     }
     if(player_informations.encyclopedia_monster!=NULL)
     {
-        delete player_informations.encyclopedia_monster;
+        free(player_informations.encyclopedia_monster);
         player_informations.encyclopedia_monster=NULL;
     }
     if(player_informations.encyclopedia_item!=NULL)
     {
-        delete player_informations.encyclopedia_item;
+        free(player_informations.encyclopedia_item);
         player_informations.encyclopedia_item=NULL;
     }
 

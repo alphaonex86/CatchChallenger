@@ -697,17 +697,17 @@ bool Api_protocol::parseCharacterBlockCharacter(const uint8_t &packetCode, const
         //alloc
         if(player_informations.recipes!=NULL)
         {
-            delete[] player_informations.recipes;
+            free(player_informations.recipes);
             player_informations.recipes=NULL;
         }
         if(player_informations.encyclopedia_monster!=NULL)
         {
-            delete[] player_informations.encyclopedia_monster;
+            free(player_informations.encyclopedia_monster);
             player_informations.encyclopedia_monster=NULL;
         }
         if(player_informations.encyclopedia_item!=NULL)
         {
-            delete[] player_informations.encyclopedia_item;
+            free(player_informations.encyclopedia_item);
             player_informations.encyclopedia_item=NULL;
         }
         if(CommonDatapack::commonDatapack.get_craftingRecipesMaxId()>1)

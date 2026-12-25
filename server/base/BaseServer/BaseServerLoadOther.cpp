@@ -114,7 +114,7 @@ void BaseServer::preload_30_sync_other()
             {const uint32_t _tmp_le=(htole32(posOutput-1-4));memcpy(ProtocolParsingBase::tempBigBufferForOutput+1,&_tmp_le,sizeof(_tmp_le));}//set the dynamic size
         }
         if(Client::protocolMessageLogicalGroupAndServerList!=NULL)
-            delete Client::protocolMessageLogicalGroupAndServerList;
+            free(Client::protocolMessageLogicalGroupAndServerList);
         Client::protocolMessageLogicalGroupAndServerList=(unsigned char *)malloc(Client::protocolMessageLogicalGroupAndServerListSize+16);
         memset(Client::protocolMessageLogicalGroupAndServerList,0,Client::protocolMessageLogicalGroupAndServerListSize+16);
         memcpy(Client::protocolMessageLogicalGroupAndServerList,logicalGroup,9);
@@ -190,7 +190,7 @@ void BaseServer::preload_30_sync_other()
         Client::protocolReplyCharacterListSize=static_cast<uint16_t>(posOutput);
 
         if(Client::protocolReplyCharacterList!=NULL)
-            delete Client::protocolReplyCharacterList;
+            free(Client::protocolReplyCharacterList);
         Client::protocolReplyCharacterList=(unsigned char *)malloc(Client::protocolReplyCharacterListSize+16);
         memcpy(Client::protocolReplyCharacterList,ProtocolParsingBase::tempBigBufferForOutput,Client::protocolReplyCharacterListSize);
         //std::cout << "protocolReplyCharacterList: " << binarytoHexa(Client::protocolReplyCharacterList,Client::protocolReplyCharacterListSize) << std::endl;
@@ -343,7 +343,7 @@ void BaseServer::preload_30_sync_other()
 
 
         if(Client::characterIsRightFinalStepHeader!=NULL)
-            delete Client::characterIsRightFinalStepHeader;
+            free(Client::characterIsRightFinalStepHeader);
         Client::characterIsRightFinalStepHeaderSize=posOutput;
         Client::characterIsRightFinalStepHeader=(unsigned char *)malloc(Client::characterIsRightFinalStepHeaderSize+16);
         memcpy(Client::characterIsRightFinalStepHeader,ProtocolParsingBase::tempBigBufferForOutput,Client::characterIsRightFinalStepHeaderSize);

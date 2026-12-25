@@ -1235,12 +1235,23 @@ void ScreenTransition::selectCharacter(const int indexSubServer,const int indexC
     connexionManager->selectCharacter(indexSubServer,indexCharacter);
 }
 
+#if defined(CATCHCHALLENGER_SOLO)
+void ScreenTransition::stopInternalServer()
+{
+    if(internalServer==nullptr)
+        return;
+    //the server unloads the datapack the map thread reads; goToMap() creates a new ccmap
+    if(ccmap!=nullptr)
+        ccmap->mapController.stopMapThread();
+    internalServer->stop();
+}
+#endif
+
 void ScreenTransition::disconnectedFromServer()
 {
     inGame=false;
-    #if defined(CATCHCHALLENGER_SOLO) && defined(CATCHCHALLENGER_SOLO)
-    if(internalServer!=nullptr)
-        internalServer->stop();
+    #if defined(CATCHCHALLENGER_SOLO)
+    stopInternalServer();
     #endif
     //baseWindow->resetAll();
     setBackground(&b);
@@ -1254,12 +1265,8 @@ void ScreenTransition::errorString(std::string error)
     if(connexionManager!=nullptr)
         if(connexionManager->client!=nullptr)
             connexionManager->client->disconnectFromHost();
-    #if defined(CATCHCHALLENGER_SOLO) && defined(CATCHCHALLENGER_SOLO)
-    if(internalServer!=nullptr)
-    {
-        std::cerr << "ScreenTransition::errorString(): internalServer!=nullptr" << std::endl;
-        internalServer->stop();
-    }
+    #if defined(CATCHCHALLENGER_SOLO)
+    stopInternalServer();
     #endif
     if(!error.empty())
     {

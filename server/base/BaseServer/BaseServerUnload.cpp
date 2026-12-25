@@ -130,18 +130,18 @@ void BaseServer::unload_other()
     #ifndef CATCHCHALLENGER_CLASS_ONLYGAMESERVER
     if(Client::protocolMessageLogicalGroupAndServerList!=NULL)
     {
-        delete Client::protocolMessageLogicalGroupAndServerList;
+        free(Client::protocolMessageLogicalGroupAndServerList);
         Client::protocolMessageLogicalGroupAndServerList=NULL;
     }
     if(Client::protocolReplyCharacterList!=NULL)
     {
-        delete Client::protocolReplyCharacterList;
+        free(Client::protocolReplyCharacterList);
         Client::protocolReplyCharacterList=NULL;
     }
     #endif
     if(Client::characterIsRightFinalStepHeader!=NULL)
     {
-        delete Client::characterIsRightFinalStepHeader;
+        free(Client::characterIsRightFinalStepHeader);
         Client::characterIsRightFinalStepHeader=NULL;
     }
 

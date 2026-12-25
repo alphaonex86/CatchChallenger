@@ -80,6 +80,9 @@ protected:
     void connectToSubServer(const int indexSubServer);
     void selectCharacter(const int indexSubServer,const int indexCharacter);
     void disconnectedFromServer();
+    #if defined(CATCHCHALLENGER_SOLO)
+    void stopInternalServer();
+    #endif
     void toLoading(QString text);
     void goToServerList();
     void goToMap();

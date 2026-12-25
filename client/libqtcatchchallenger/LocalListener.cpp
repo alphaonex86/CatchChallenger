@@ -22,6 +22,14 @@ LocalListener::LocalListener(QObject *parent, const QString &socketPrefix) :
 
 LocalListener::~LocalListener()
 {
+    //destroying a socket emits disconnected(): deconnectClient() would use members already destroyed
+    const QList<QLocalSocket *> sockets=localServer.findChildren<QLocalSocket *>();
+    int index=0;
+    while(index<sockets.size())
+    {
+        disconnect(sockets.at(index),nullptr,this,nullptr);
+        index++;
+    }
     if(localServer.isListening())
     {
         localServer.close();

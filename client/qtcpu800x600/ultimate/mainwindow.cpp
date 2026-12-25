@@ -432,7 +432,12 @@ void MainWindow::closeEvent(QCloseEvent *event)
         if(internalServer!=NULL)
         {
             if(internalServer->isListen())
+            {
+                //the server unloads the datapack the map thread reads
+                if(baseWindow!=NULL)
+                    baseWindow->mapController->stopMapThread();
                 internalServer->stop();
+            }
             else
                 QCoreApplication::quit();
         }

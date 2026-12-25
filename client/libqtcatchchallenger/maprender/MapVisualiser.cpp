@@ -38,7 +38,7 @@ MapVisualiser::MapVisualiser(const bool &debugTags,const bool &useCache,const bo
     //datapackLoader — fixes the intermittent SIGSEGV in MapVisualiserThread::
     //loadOtherMap on a queued loadOtherMapAsync during --closewhenonmap teardown.
     if(QCoreApplication::instance()!=nullptr)
-        connect(QCoreApplication::instance(),&QCoreApplication::aboutToQuit,this,&MapVisualiser::shutdownThreadOnQuit);
+        connect(QCoreApplication::instance(),&QCoreApplication::aboutToQuit,this,&MapVisualiser::stopMapThread);
 
     #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
     if(openGL)
@@ -120,11 +120,11 @@ MapVisualiser::~MapVisualiser()
     //delete playerMapObject;
 }
 
-//Called on QCoreApplication::aboutToQuit (main thread, inside exec()). Stops and
-//joins the async map-loading worker so it is no longer running when main() frees
-//datapackLoader / CommonDatapack — otherwise a queued loadOtherMapAsync still in
+//Stops and joins the async map-loading worker so it is no longer running when
+//datapackLoader / CommonDatapack are freed, by the internal server when it stops
+//or by main() after QCoreApplication::aboutToQuit — otherwise a queued loadOtherMapAsync still in
 //the worker's event loop dereferences the freed pointer (SIGSEGV, this=offset).
-void MapVisualiser::shutdownThreadOnQuit()
+void MapVisualiser::stopMapThread()
 {
     mapVisualiserThread.stopIt=true;
     #ifndef NOTHREADS

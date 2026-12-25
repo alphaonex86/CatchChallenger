@@ -35,7 +35,8 @@ DdosBuffer<T,maxItems>::DdosBuffer() :
     m_start(0),
     m_stop(0),
     m_total(0),
-    m_newValue(0)
+    m_newValue(0),
+    m_elems()
 {
     if(maxItems<1)
     {
