@@ -220,10 +220,14 @@ void MultipleBotConnectionCore::protocol_is_good_with_client(BotClient *client)
     client->link->api()->tryLogin(client->login,client->pass);
 }
 
-void MultipleBotConnectionCore::insert_player_with_client(BotClient *client,const CatchChallenger::Player_public_informations &player,const uint8_t &mapId,const uint8_t &x,const uint8_t &y,const CatchChallenger::Direction &direction)
+void MultipleBotConnectionCore::insert_player_with_client(BotClient *client,const CatchChallenger::Player_public_informations &player,const CATCHCHALLENGER_TYPE_MAPID &mapId,const COORD_TYPE &x,const COORD_TYPE &y,const CatchChallenger::Direction &direction)
 {
-    client->stat=Status_OnMap;
-    notifyUpdateClientListStatus();
+    //called for each visible player, at each full insert
+    if(client->stat!=Status_OnMap)
+    {
+        client->stat=Status_OnMap;
+        notifyUpdateClientListStatus();
+    }
     (void)mapId;
     (void)x;
     (void)y;
@@ -590,7 +594,8 @@ void MultipleBotConnectionCore::newCharacterId_with_client(BotClient *client,con
             notifyUpdateClientListStatus();
             characterOnMap.insert(characterId);
             std::cout << "Select new character created after creation: " << characterId << std::endl;
-            ifMultipleConnexionStartCreation();
+            //the other bots start in haveTheDatapackMainSub_with_client(): before, their character
+            //would come without datapack to load it
         }
     }
     else

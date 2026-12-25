@@ -68,6 +68,36 @@ void QtBotClientLink::sendDatapackContentMainSub()
         apiClient->sendDatapackContentMainSub();
 }
 
+/* ------------------------- the visible players -------------------------- */
+BotMapEvents::BotMapEvents(MultipleBotConnection *owner,MultipleBotConnection::CatchChallengerClient *client) :
+    QObject(client->api),
+    owner(owner),
+    client(client)
+{
+    if(!connect(client->api,&CatchChallenger::Api_client_real::Qtinsert_player,        this,&BotMapEvents::insert_player))
+        BOT_ABORT();
+    if(!connect(client->api,&CatchChallenger::Api_client_real::Qtremove_player,        this,&BotMapEvents::remove_player))
+        BOT_ABORT();
+    if(!connect(client->api,&CatchChallenger::Api_client_real::QtdropAllPlayerOnTheMap,this,&BotMapEvents::dropAllPlayerOnTheMap))
+        BOT_ABORT();
+}
+
+void BotMapEvents::insert_player(const SIMPLIFIED_PLAYER_ID_FOR_MAP &simplifiedIndex,const CatchChallenger::Player_public_informations &player,const CATCHCHALLENGER_TYPE_MAPID &mapId,const COORD_TYPE &x,const COORD_TYPE &y,const CatchChallenger::Direction &direction)
+{
+    (void)simplifiedIndex;
+    owner->insert_player(client,player,mapId,x,y,direction);
+}
+
+void BotMapEvents::remove_player(const SIMPLIFIED_PLAYER_ID_FOR_MAP &id)
+{
+    owner->remove_player(client,id);
+}
+
+void BotMapEvents::dropAllPlayerOnTheMap()
+{
+    owner->dropAllPlayerOnTheMap(client);
+}
+
 /* ---------------------------- the front-end ----------------------------- */
 MultipleBotConnection::CatchChallengerClient::CatchChallengerClient() :
     api(NULL)
@@ -165,12 +195,7 @@ void MultipleBotConnection::connectTheExternalSocket(MultipleBotConnectionCore::
         std::cerr << "connectTheExternalSocket link->apiClient==NULL" << std::endl;
         BOT_ABORT();
     }
-    if(!connect(link->apiClient,&CatchChallenger::Api_client_real::Qtinsert_player,            this,&MultipleBotConnection::insert_player))
-        BOT_ABORT();
-    if(!connect(link->apiClient,&CatchChallenger::Api_client_real::Qtremove_player,            this,&MultipleBotConnection::remove_player))
-        BOT_ABORT();
-    if(!connect(link->apiClient,&CatchChallenger::Api_client_real::QtdropAllPlayerOnTheMap,    this,&MultipleBotConnection::dropAllPlayerOnTheMap))
-        BOT_ABORT();
+    new BotMapEvents(this,qtClient);//deleted with the api, its parent
     if(!connect(link->apiClient,&CatchChallenger::Api_client_real::QthaveCharacter,            this,&MultipleBotConnection::haveCharacter))
         BOT_ABORT();
     if(!connect(link->apiClient,&CatchChallenger::Api_client_real::Qtlogged,                   this,&MultipleBotConnection::logged))

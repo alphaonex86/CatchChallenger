@@ -268,7 +268,7 @@ std::vector<std::string> BotTargetList::contentToGUI_internal(const CatchChallen
         const MapServerMini * const map=blockObject->map;
         //dirt
         if(dirt)
-        if(!blockObject->block.empty())
+        if(!blockObject->dirt.empty())
         {
             bool haveSeedToPlant=false;
             const uint32_t &itemToUse=getSeedToPlant(api,&haveSeedToPlant);
@@ -278,10 +278,10 @@ std::vector<std::string> BotTargetList::contentToGUI_internal(const CatchChallen
                     const std::map<uint16_t, CatchChallenger::Player_private_and_public_informations_Map> &playerMapData=player_private_and_public_informations.mapData;
                     unsigned int dirtCount=0;
                     unsigned int index=0;
-                    while(index<blockObject->block.size())
+                    while(index<blockObject->dirt.size())
                     {
                         {
-                            const std::pair<uint8_t,uint8_t> &dirtPoint=blockObject->block.at(index);
+                            const std::pair<uint8_t,uint8_t> &dirtPoint=blockObject->dirt.at(index);
                             std::pair<uint8_t,uint8_t> pos;
                             pos.first=dirtPoint.first;
                             pos.second=dirtPoint.second;
@@ -455,9 +455,8 @@ std::vector<std::string> BotTargetList::contentToGUI_internal(const CatchChallen
                                     }
                                 }
                             }
+                            index++;
                         }
-
-                        index++;
                     }
                 }
             }

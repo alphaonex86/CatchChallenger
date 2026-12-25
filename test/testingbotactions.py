@@ -21,7 +21,8 @@ show. This case pins them:
      benchmark built on this measures an idle server. Regression guard for
      MainWindow::all_player_on_map() enabling it on the mAutoConnect path.
 
-  3. mass — `--play` runs PLAY_BOTS bots without Qt event: all on the map, no
+  3. window mass — WINDOW_BOTS bots with the window: quick to the map, wild fights,
+     no kick and no BOT_ABORT (one stops all the bots). Then `--play` runs PLAY_BOTS bots without Qt event: all on the map, no
      error on their side and no kick on the server side.
 
   4. protocol — no "Protocol wrong or corrupted" while N bots onboard at once
@@ -90,6 +91,14 @@ BIND_TIMEOUT    = 60
 # --play: thousands of bots without Qt event
 PLAY_BOTS       = 2000
 PLAY_SECONDS    = 90
+# the window (offscreen): all on the map in ~20s; 300s with the old fixed pace of 5
+# connections by second. They stood still if QObject::sender() is used for each visible
+# player, hence that many bots and a minimum of moves
+WINDOW_BOTS        = 1500
+WINDOW_MAP_SECONDS = 60
+WINDOW_SECONDS     = 90
+WINDOW_MIN_MOVES   = 150    # by second; ~900 measured
+NO_SUB_BOTS        = 200    # 647 maps: slower by bot
 # First run creates BOT_COUNT accounts AND characters before anyone reaches the
 # map; that is the slow path this budget is sized for.
 MAP_TIMEOUT     = 240
@@ -292,7 +301,7 @@ def _server_preexec():
     process_helpers.setsid_and_pdeathsig()
 
 
-def launch_server(staged_datapack, max_players=BOT_COUNT * 4):
+def launch_server(staged_datapack, max_players=BOT_COUNT * 4, maincode=None):
     """Stage a clean run dir and start the server. Returns (proc, logpath)."""
     if os.path.isdir(RUN_DIR):
         shutil.rmtree(RUN_DIR, ignore_errors=True)
@@ -304,7 +313,7 @@ def launch_server(staged_datapack, max_players=BOT_COUNT * 4):
         os.remove(link)
     os.symlink(staged_datapack, link)
     write_server_properties(os.path.join(RUN_DIR, "server-properties.xml"),
-                            pick_maincode(staged_datapack), max_players)
+                            maincode or pick_maincode(staged_datapack), max_players)
     logpath = os.path.join(RUN_DIR, "server.log")
     cmd = NICE_PREFIX_RUNTIME + diagnostic.runtime_wrapper(DIAG) \
         + [os.path.join(RUN_DIR, SERVER_BIN)]
@@ -345,8 +354,8 @@ def kill_proc(proc):
             pass
 
 
-def run_bots(bot_count, map_timeout, action_window):
-    """Run bot_count bots headless and watch them onboard.
+def run_bots(bot_count, map_timeout, action_window, play_seconds=0):
+    """Run bot_count bots headless and watch them onboard, then play_seconds more.
 
     Returns a dict with the per-stage counters, when the group reached the map,
     and when the AI first acted. Nothing here fails the test — main() decides.
@@ -359,6 +368,11 @@ def run_bots(bot_count, map_timeout, action_window):
     # A GUI-linked Qt binary: never open a window on the operator's display.
     env["QT_QPA_PLATFORM"] = "offscreen"
     env["DISPLAY"] = ""
+    # its settings (pace, accounts) are not those of the operator
+    env["HOME"] = os.path.join(RUN_DIR, "home")
+    env["XDG_CONFIG_HOME"] = os.path.join(env["HOME"], ".config")
+    env["XDG_DATA_HOME"] = os.path.join(env["HOME"], ".local", "share")
+    os.makedirs(env["HOME"], exist_ok=True)
     for k, v in diagnostic.runtime_env(DIAG).items():
         env[k] = v
 
@@ -469,6 +483,11 @@ def run_bots(bot_count, map_timeout, action_window):
             if proc.poll() is not None:
                 break
         state["action_seconds"] = time.monotonic() - a_start
+        # not clamp_local(): 0 means its maximum there
+        play_deadline = time.monotonic() + play_seconds
+        while time.monotonic() < play_deadline and proc.poll() is None:
+            time.sleep(0.5)
+    state["died"] = proc.poll()
 
     # Read the real widget values while the bot is STILL RUNNING -- this is the
     # only moment the automation channel is alive.
@@ -497,6 +516,53 @@ def run_bots(bot_count, map_timeout, action_window):
         except OSError as exc:
             log_info(f"could not save bot log: {exc}")
         return dict(state)
+
+
+def server_kicks(srv_log):
+    with open(srv_log, encoding="utf-8", errors="replace") as log:
+        return [line.strip()[:200] for line in log if "Kicked by" in line]
+
+
+def mass_window(staged, maincode, bots, play_seconds):
+    """bots bots in the window mode: quick to the map, then play_seconds to
+    walk and fight wild monsters without any kick nor BOT_ABORT (one stops all the bots)."""
+    name = "mass-window " + maincode
+    srv, srv_log = launch_server(staged, bots + 10, maincode)
+    if srv is None:
+        log_fail(name, f"server failed to bind; see {srv_log}")
+        return
+    try:
+        st = run_bots(bots, diagnostic.scale_timeout(DIAG, WINDOW_MAP_SECONDS),
+                      diagnostic.scale_timeout(DIAG, ACTION_WINDOW),
+                      diagnostic.scale_timeout(DIAG, play_seconds))
+        server_alive = srv.poll() is None
+    finally:
+        kill_proc(srv)
+    if "error" in st:
+        log_fail(name, st["error"])
+        return
+    problems = []
+    if not st["on_map"]:
+        problems.append(f"{st['selected']}/{bots} on the map after {st['map_seconds']:.0f}s")
+    elif play_seconds:
+        if not st["coverage"].get("wildfight"):
+            problems.append("no wild fight")
+        moves = st["coverage"].get("move", 0)
+        if moves < WINDOW_MIN_MOVES * play_seconds:
+            problems.append(f"only {moves} moves in {play_seconds}s")
+    if st["died"] is not None:
+        last = [line for line in st["lines"] if line.strip()][-3:]
+        problems.append(f"bot-actions exit {st['died']}: {' | '.join(last)[:400]}")
+    problems += st["corruption"][:1] + st["crash"][:1]
+    kicks = server_kicks(srv_log)
+    if kicks:
+        problems.append(f"{len(kicks)} kick(s): {kicks[0]}")
+    if not server_alive:
+        problems.append("the server died")
+    if problems:
+        log_fail(name, "; ".join(problems))
+    else:
+        log_pass(name, f"{bots} bots on map in {st['map_seconds']:.0f}s, then {st['coverage']}")
 
 
 def mass_play(staged):
@@ -528,8 +594,7 @@ def mass_play(staged):
     kill_proc(srv)
     with open(log_path, encoding="utf-8", errors="replace") as log:
         found = re.findall(r"^PLAY (.*)$", log.read(), re.M)
-    with open(srv_log, encoding="utf-8", errors="replace") as log:
-        kicks = [line.strip()[:200] for line in log if "Kicked by" in line]
+    kicks = server_kicks(srv_log)
     if code != 0 or not found or f"on_map={PLAY_BOTS} " not in found[-1] or kicks or not server_alive:
         log_fail("mass-play", f"exit {code}, {found[-1] if found else 'no PLAY line'}, "
                               f"{len(kicks)} kick(s) {kicks[:1]}, server alive: {server_alive} ({log_path})")
@@ -659,7 +724,7 @@ def main():
         return
 
     # compile server + compile bot + on-map + activity + protocol
-    total_expected[0] = 7
+    total_expected[0] = 9
 
     print(f"\n{C_CYAN}--- Compilation ---{C_RESET}\n")
     # Resume mode may skip a compile, but the all.sh post-success sweep removes
@@ -822,6 +887,9 @@ def main():
     else:
         log_pass("bots-no-protocol-corruption", "no corrupted packet, no crash")
 
+    # "generated" has no sub datapack: its empty code was overwritten by the next connection
+    mass_window(staged, "generated", NO_SUB_BOTS, 0)
+    mass_window(staged, "test", WINDOW_BOTS, WINDOW_SECONDS)
     mass_play(staged)
     summary()
 

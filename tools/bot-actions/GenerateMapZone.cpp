@@ -911,7 +911,8 @@ void BotTargetList::updatePlayerStep()
                                   << " from " << actionsAction->id_map_to_map.at(player.mapId) << " " << std::to_string(player.x) << "," << std::to_string(player.y)
                                   << ", " << std::string(__FILE__) << ":" << std::to_string(__LINE__) << std::endl;*/
 
-                        if(!player.canMoveOnMap && !player.api->isInFight())
+                        //both KO at the same turn is a loss: wait the server teleport
+                        if(!player.canMoveOnMap && !player.api->isInFight() && player.api->haveAnotherMonsterOnThePlayerToFight())
                         {
                             //win
                             player.canMoveOnMap=true;

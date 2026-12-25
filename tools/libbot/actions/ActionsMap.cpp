@@ -127,6 +127,7 @@ bool ActionsAction::preload_the_map()
                 }
 
                 map_semi.old_map=map_temp.map_to_send;
+                map_temp.moveBaseMapData(*mapServer);
 
                 semi_loaded_map.push_back(map_semi);
                 loaded++;

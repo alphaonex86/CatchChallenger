@@ -818,6 +818,30 @@ static bool compareMapPathStripTmx(const std::string &a,const std::string &b)
     return sa<sb;
 }
 
+void Map_loader::moveBaseMapData(CommonMap &mapFinal)
+{
+    mapFinal.zones=std::move(map_to_send.zones);
+    mapFinal.industries=std::move(map_to_send.industries);
+    mapFinal.botFights=std::move(map_to_send.botFights);
+    mapFinal.industries_pos=std::move(map_to_send.industries_pos);
+    mapFinal.shops=std::move(map_to_send.shops);
+    mapFinal.botsFightTrigger=std::move(map_to_send.botsFightTrigger);
+    mapFinal.monsterDrops=std::move(map_to_send.monsterDrops);
+    // convert Map_to_send::items (ItemOnMap_Semi) to BaseMap::items (ItemOnMap)
+    {
+        unsigned int item_index=0;
+        while(item_index<map_to_send.items.size())
+        {
+            const Map_to_send::ItemOnMap_Semi &item_semi=map_to_send.items.at(item_index);
+            ItemOnMap itemOnMap;
+            itemOnMap.item=item_semi.item;
+            itemOnMap.infinite=item_semi.infinite;
+            mapFinal.items[item_semi.point]=itemOnMap;
+            item_index++;
+        }
+    }
+}
+
 void Map_loader::loadAllMapsAndLink(std::vector<CommonMap> &flat_map_list,const std::string &datapack_mapPath,std::vector<Map_semi> &semi_loaded_map,catchchallenger_datapack_map<std::string, CATCHCHALLENGER_TYPE_MAPID> &mapPathToId,std::vector<tinyxml2::XMLDocument*> *xmlDocsToKeep,std::vector<MapLoadBuffers> *mapLoadBuffers)
 {
     Map_loader map_temp;
@@ -960,27 +984,7 @@ void Map_loader::loadAllMapsAndLink(std::vector<CommonMap> &flat_map_list,const 
                 map_semi.old_map=map_temp.map_to_send;
                 mapFinal.flat_simplified_map=map_temp.map_to_send.flat_simplified_map;
 
-                // copy BaseMap data from map_to_send to mapFinal (zones, industries, botFights, shops, etc.)
-                mapFinal.zones=std::move(map_temp.map_to_send.zones);
-                mapFinal.industries=std::move(map_temp.map_to_send.industries);
-                mapFinal.botFights=std::move(map_temp.map_to_send.botFights);
-                mapFinal.industries_pos=std::move(map_temp.map_to_send.industries_pos);
-                mapFinal.shops=std::move(map_temp.map_to_send.shops);
-                mapFinal.botsFightTrigger=std::move(map_temp.map_to_send.botsFightTrigger);
-                mapFinal.monsterDrops=std::move(map_temp.map_to_send.monsterDrops);
-                // convert Map_to_send::items (ItemOnMap_Semi) to BaseMap::items (ItemOnMap)
-                {
-                    unsigned int item_index=0;
-                    while(item_index<map_temp.map_to_send.items.size())
-                    {
-                        const Map_to_send::ItemOnMap_Semi &item_semi=map_temp.map_to_send.items.at(item_index);
-                        ItemOnMap itemOnMap;
-                        itemOnMap.item=item_semi.item;
-                        itemOnMap.infinite=item_semi.infinite;
-                        mapFinal.items[item_semi.point]=itemOnMap;
-                        item_index++;
-                    }
-                }
+                map_temp.moveBaseMapData(mapFinal);
 
                 semi_loaded_map.push_back(map_semi);
             }

@@ -1862,6 +1862,17 @@ std::pair<PLAYER_INDEX_FOR_CONNECTED,PLAYER_INDEX_FOR_CONNECTED> Api_protocol::g
     return std::pair<PLAYER_INDEX_FOR_CONNECTED,PLAYER_INDEX_FOR_CONNECTED>(last_players_number,last_max_players);
 }
 
+//only the main code tells if the server gave them: an empty sub code is valid (datapack without sub)
+//and these codes are shared by all the connections of the process
+static void seedDatapackCodes()
+{
+    if(CommonSettingsServer::commonSettingsServer.mainDatapackCode.empty())
+    {
+        CommonSettingsServer::commonSettingsServer.mainDatapackCode="[main]";
+        CommonSettingsServer::commonSettingsServer.subDatapackCode="[sub]";
+    }
+}
+
 //to reset all
 void Api_protocol::resetAll()
 {
@@ -1933,10 +1944,7 @@ void Api_protocol::resetAll()
         mDatapackMain=mDatapackBase+"map/main/[main]/";
         mDatapackSub=mDatapackMain+"sub/[sub]/";
     }
-    if(CommonSettingsServer::commonSettingsServer.mainDatapackCode.empty())
-        CommonSettingsServer::commonSettingsServer.mainDatapackCode="[main]";
-    if(CommonSettingsServer::commonSettingsServer.subDatapackCode.empty())
-        CommonSettingsServer::commonSettingsServer.subDatapackCode="[sub]";
+    seedDatapackCodes();
     if(player_informations.recipes!=NULL)
     {
         delete player_informations.recipes;
@@ -2014,10 +2022,7 @@ void Api_protocol::setDatapackPath(const std::string &datapack_path)
     // datapack code with the placeholder. Callers that legitimately
     // want to forget the previous server's code must clear the field
     // explicitly before invoking setDatapackPath().
-    if(CommonSettingsServer::commonSettingsServer.mainDatapackCode.empty())
-        CommonSettingsServer::commonSettingsServer.mainDatapackCode="[main]";
-    if(CommonSettingsServer::commonSettingsServer.subDatapackCode.empty())
-        CommonSettingsServer::commonSettingsServer.subDatapackCode="[sub]";
+    seedDatapackCodes();
 }
 
 bool Api_protocol::getIsLogged() const

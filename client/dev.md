@@ -23,7 +23,7 @@
 
 # Solo bots
 
-In solo, open to LAN or not, type `/addbots 255` in the chat of the map: 255 bots log into the internal server, walk, fight, chat (rules in `tools/libbot/cli/BotChat.cpp`, no LLM), leave and come back. `/addbots` alone shows their counters. At most 254 players are visible by map. The bots are accounts and characters of the savegame.
+In solo, open to LAN or not, type `/addbots 255` in the chat of the map: 255 bots log into the internal server, walk, fight, chat (rules in `tools/libbot/cli/BotChat.cpp`, no LLM), leave and come back. `/addbots` alone shows their counters. At most 254 players are visible by map: design choice, see "Network Protocol" in the root CLAUDE.md. The bots are accounts and characters of the savegame.
 Built by default; `-DCATCHCHALLENGER_BOTS=OFF` gives a light client without them.
 Cost of both clients with bots: `benchmark/benchmarkclientbots.py`.
 

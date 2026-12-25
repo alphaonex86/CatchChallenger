@@ -43,10 +43,10 @@ private:
     std::string host();
     uint16_t port();
 private:
-    virtual void insert_player(const uint8_t &simplifiedIndex,const CatchChallenger::Player_public_informations &player,const uint8_t &mapId,const uint8_t &x,const uint8_t &y,
+    virtual void insert_player(CatchChallengerClient *client,const CatchChallenger::Player_public_informations &player,const CATCHCHALLENGER_TYPE_MAPID &mapId,const COORD_TYPE &x,const COORD_TYPE &y,
                                const CatchChallenger::Direction &direction);
-    virtual void remove_player(const uint8_t &id);
-    virtual void dropAllPlayerOnTheMap();
+    virtual void remove_player(CatchChallengerClient *client,const SIMPLIFIED_PLAYER_ID_FOR_MAP &id);
+    virtual void dropAllPlayerOnTheMap(CatchChallengerClient *client);
     virtual void notLogged(const std::string &reason);
     virtual void logged(const std::vector<std::vector<CatchChallenger::CharacterEntry> > &characterEntryList);
     virtual void newCharacterId(const quint8 &returnCode, const quint32 &characterId);

@@ -61,6 +61,11 @@ public:
     QHash<QSslSocket *,CatchChallengerClient *> sslSocketToCatchChallengerClient;
 
     virtual CatchChallengerClient *createClient();
+
+    /* --- called by BotMapEvents, implemented by the GUI/CLI subclass ---- */
+    virtual void insert_player(CatchChallengerClient *client,const CatchChallenger::Player_public_informations &player,const CATCHCHALLENGER_TYPE_MAPID &mapId,const COORD_TYPE &x,const COORD_TYPE &y,const CatchChallenger::Direction &direction) = 0;
+    virtual void remove_player(CatchChallengerClient *client,const SIMPLIFIED_PLAYER_ID_FOR_MAP &id) = 0;
+    virtual void dropAllPlayerOnTheMap(CatchChallengerClient *client) = 0;
 protected:
     QTimer connectTimer;
 
@@ -98,9 +103,6 @@ protected:
     virtual void haveCharacter(const CATCHCHALLENGER_TYPE_MAPID &mapId,const COORD_TYPE &x,const COORD_TYPE &y,const CatchChallenger::Direction &direction);
 
     /* --- implemented by the GUI/CLI subclass --------------------------- */
-    virtual void insert_player(const uint8_t &simplifiedIndex,const CatchChallenger::Player_public_informations &player,const uint8_t &mapId,const uint8_t &x,const uint8_t &y,const CatchChallenger::Direction &direction) = 0;
-    virtual void remove_player(const uint8_t &id) = 0;
-    virtual void dropAllPlayerOnTheMap() = 0;
     virtual void logged(const std::vector<std::vector<CatchChallenger::CharacterEntry> > &characterEntryList) = 0;
     virtual void newCharacterId(const quint8 &returnCode, const quint32 &characterId) = 0;
     virtual void haveTheDatapack() = 0;
@@ -122,6 +124,24 @@ signals:
     void emit_lastReplyTime(const quint32 &time);
     void emit_all_player_connected();
     void emit_all_player_on_map();
+};
+
+/// \brief Receiver of the visible players of ONE bot, child of its Api_client_real.
+///
+/// These signals are the hot path: 254 players by bot at each full insert. With one
+/// receiver for all the bots, QObject::sender() scans the connections of all of them.
+class BotMapEvents : public QObject
+{
+    Q_OBJECT
+public:
+    BotMapEvents(MultipleBotConnection *owner,MultipleBotConnection::CatchChallengerClient *client);
+private:
+    void insert_player(const SIMPLIFIED_PLAYER_ID_FOR_MAP &simplifiedIndex,const CatchChallenger::Player_public_informations &player,const CATCHCHALLENGER_TYPE_MAPID &mapId,const COORD_TYPE &x,const COORD_TYPE &y,const CatchChallenger::Direction &direction);
+    void remove_player(const SIMPLIFIED_PLAYER_ID_FOR_MAP &id);
+    void dropAllPlayerOnTheMap();
+
+    MultipleBotConnection *owner;
+    MultipleBotConnection::CatchChallengerClient *client;
 };
 
 #endif // MULTIPLEBOTCONNECTION_H

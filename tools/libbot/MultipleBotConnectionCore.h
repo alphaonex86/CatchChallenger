@@ -148,7 +148,7 @@ protected:
     virtual void tryLink(BotClient *client);
     virtual std::string getNewPseudo();
 
-    virtual void insert_player_with_client(BotClient *client,const CatchChallenger::Player_public_informations &player,const uint8_t &mapId,const uint8_t &x,const uint8_t &y,const CatchChallenger::Direction &direction);
+    virtual void insert_player_with_client(BotClient *client,const CatchChallenger::Player_public_informations &player,const CATCHCHALLENGER_TYPE_MAPID &mapId,const COORD_TYPE &x,const COORD_TYPE &y,const CatchChallenger::Direction &direction);
     //Carries the bot's OWN spawn position: the protocol reports
     //haveCharacter(mapId,x,y,direction) at the end of the character load, and
     //that is the only place the bot ever learns where it is (the server never

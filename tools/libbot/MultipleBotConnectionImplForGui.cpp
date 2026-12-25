@@ -163,48 +163,25 @@ void MultipleBotConnectionImplForGui::serverSelect(const uint8_t &charactersGrou
     }
 }
 
-void MultipleBotConnectionImplForGui::insert_player(const uint8_t &simplifiedIndex,const CatchChallenger::Player_public_informations &player,const uint8_t &mapId,const uint8_t &x,const uint8_t &y,const CatchChallenger::Direction &direction)
+void MultipleBotConnectionImplForGui::insert_player(CatchChallengerClient *client,const CatchChallenger::Player_public_informations &player,const CATCHCHALLENGER_TYPE_MAPID &mapId,const COORD_TYPE &x,const COORD_TYPE &y,const CatchChallenger::Direction &direction)
 {
-    (void)simplifiedIndex;
-    CatchChallenger::Api_client_real *senderObject = qobject_cast<CatchChallenger::Api_client_real *>(QObject::sender());
-    if(senderObject==NULL)
-        return;
-
-    if(!apiToCatchChallengerClient.contains(senderObject))
-    {
-        std::cerr << "MultipleBotConnectionImplForGui::insert_player() !apiToCatchChallengerClient.contains(senderObject)" << std::endl;
-        return;
-    }
-    CatchChallengerClient * catchChallengerClient=apiToCatchChallengerClient.value(senderObject);
-    MultipleBotConnection::insert_player_with_client(catchChallengerClient,player,mapId,x,y,direction);
-
-    if(catchChallengerClient->api==NULL)
-        std::cerr << "MultipleBotConnectionImplForGui::insert_player() catchChallengerClient->api==NULL" << std::endl;
-    else
-    {
-        if(botInterface!=NULL)
-        {
-            botInterface->insert_player_all(catchChallengerClient->api,player,mapId,x,y,direction);
-            if(player.pseudo==catchChallengerClient->api->player_informations.public_informations.pseudo)
-                botInterface->insert_player(catchChallengerClient->api,player,mapId,x,y,direction);
-        }
-    }
+    MultipleBotConnection::insert_player_with_client(client,player,mapId,x,y,direction);
+    //the server can send the bot itself (minimize=cpu) but late: its own position is
+    //the one of haveCharacter(), then its own moves
+    if(botInterface!=NULL)
+        botInterface->insert_player_all(client->api,player,mapId,x,y,direction);
 }
 
-void MultipleBotConnectionImplForGui::remove_player(const uint8_t &id)
+void MultipleBotConnectionImplForGui::remove_player(CatchChallengerClient *client,const SIMPLIFIED_PLAYER_ID_FOR_MAP &id)
 {
-    CatchChallenger::Api_client_real *senderObject = qobject_cast<CatchChallenger::Api_client_real *>(QObject::sender());
-    if(senderObject==NULL)
-        return;
-    botInterface->remove_player(senderObject,id);
+    if(botInterface!=NULL)
+        botInterface->remove_player(client->api,id);
 }
 
-void MultipleBotConnectionImplForGui::dropAllPlayerOnTheMap()
+void MultipleBotConnectionImplForGui::dropAllPlayerOnTheMap(CatchChallengerClient *client)
 {
-    CatchChallenger::Api_client_real *senderObject = qobject_cast<CatchChallenger::Api_client_real *>(QObject::sender());
-    if(senderObject==NULL)
-        return;
-    botInterface->dropAllPlayerOnTheMap(senderObject);
+    if(botInterface!=NULL)
+        botInterface->dropAllPlayerOnTheMap(client->api);
 }
 
 void MultipleBotConnectionImplForGui::notLogged(const std::string &reason)

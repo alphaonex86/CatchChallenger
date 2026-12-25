@@ -5,6 +5,7 @@
 #include "../../general/base/CommonSettingsServer.hpp"
 #include "MapBrowse.h"
 #include "TargetFilter.h"
+#include "DatabaseBot.h"
 #include "MainWindow.h"
 
 #include <chrono>
@@ -235,6 +236,9 @@ void BotTargetList::loadAllBotsInformation2()
     SocialChat::socialChat->show();
     //waitScreen.hide();
 
+    //one commit for all the bots, not one disk sync by bot
+    if(!DatabaseBot::databaseBot.database.transaction())
+        qDebug() << "preferences transaction error: " << DatabaseBot::databaseBot.database.lastError();
     for (const std::pair<CatchChallenger::Api_protocol_Qt * const, ActionsBotInterface::Player> &n:ActionsBotInterface::clientList) {
         CatchChallenger::Api_protocol_Qt * const api=n.first;
         //ActionsBotInterface::Player &client=const_cast<ActionsBotInterface::Player &>(i.value());
@@ -274,10 +278,13 @@ void BotTargetList::loadAllBotsInformation2()
                 query.bindValue(":fight", catchChallengerClient->preferences.fight);
                 query.bindValue(":shop", catchChallengerClient->preferences.shop);
                 query.bindValue(":wild", catchChallengerClient->preferences.wild);
-                query.exec();
+                if(!query.exec())
+                    qDebug() << "preferences save error: " << query.lastError();
             }
         }
     }
+    if(!DatabaseBot::databaseBot.database.commit())
+        qDebug() << "preferences commit error: " << DatabaseBot::databaseBot.database.lastError();
 }
 
 void BotTargetList::on_bots_itemSelectionChanged()

@@ -204,6 +204,9 @@ void MainWindow::autoConnect(const QString &host, quint16 port, int bots, const 
     {
         ui->multipleConnexion->setChecked(true);
         ui->connexionCountTarget->setValue(bots);
+        //all of them into ~20s; a small group keeps the slow pace, for the slow servers
+        ui->connectBySeconds->setValue(5+bots/20);
+        ui->maxDiffConnectedSelected->setValue(1+bots/20);
     }
     else
         ui->multipleConnexion->setChecked(false);

@@ -554,12 +554,12 @@ bool MapServerMini::preload_step2c()
                                     if(codeZone>0)
                                     {
                                         BlockObject &blockObject=*currentStep.layers[codeZone-1].blockObject;
-                                        blockObject.block.push_back(newDirtPoint);
+                                        blockObject.dirt.push_back(newDirtPoint);
                                     }
                                     else
                                     {
                                         BlockObject &blockObject=*currentStep.layers[currentStep.layers.size()-1].blockObject;
-                                        blockObject.block.push_back(newDirtPoint);
+                                        blockObject.dirt.push_back(newDirtPoint);
                                     }
                                 }
                                 x++;

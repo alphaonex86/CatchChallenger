@@ -95,7 +95,6 @@ void ActionsAction::insert_player(CatchChallenger::Api_protocol *apiBase,const C
     //after allMapIsLoaded because is after allMapIsLoaded the api is loaded
     if(player_private_and_public_informations.public_informations.pseudo==player.pseudo)
     {
-        botplayer.api->addPlayerMonster(player_private_and_public_informations.monsters);
         ActionsBotInterface::insert_player(api,player,mapId,x,y,direction);
         if(!connect(api,&CatchChallenger::Api_protocol_Qt::Qtnew_chat_text,      actionsAction,&ActionsAction::new_chat_text,Qt::QueuedConnection))
             BOT_ABORT();
@@ -215,7 +214,7 @@ void ActionsAction::setEvents(CatchChallenger::Api_protocol_Qt  *api, const std:
     }
     botplayer.events.clear();
     unsigned int index=0;
-    while(index<botplayer.events.size())
+    while(index<events.size())
     {
         const std::pair<uint8_t,uint8_t> event=events.at(index);
         if(event.first>=CatchChallenger::CommonDatapack::commonDatapack.get_events().size())
@@ -489,17 +488,7 @@ bool ActionsAction::canGoTo(CatchChallenger::Api_protocol_Qt  *api,const CatchCh
                     std::cerr << "!canGoTo(): " << std::string(__FILE__) << ":" << std::to_string(__LINE__) << std::endl;
                 return false;
             }
-            const std::pair<uint8_t,uint8_t> point(x,y);
-            if(new_map->items.find(point)!=new_map->items.cend())
-            {
-                const CatchChallenger::ItemOnMap &item=new_map->items.at(point);
-                if(!item.infinite)
-                {
-                    if(debug)
-                        std::cerr << "!canGoTo(): " << std::string(__FILE__) << ":" << std::to_string(__LINE__) << std::endl;
-                    return false;
-                }
-            }
+            //an item to take does not block: same as the server and the path finding
             //into check colision because some time just need get the near tile
             if(!allowTeleport)
                 if(needBeTeleported(*new_map,x,y))
@@ -828,25 +817,31 @@ void ActionsAction::doMove()
 
                     if(canGoTo(api,direction,*playerMap,player.x,player.y,true,true))
                     {
+                        bool teleported=false;
                         if(player.target.bestPath.empty() && step.second==0 && player.target.localStep.size()==1 && player.target.type==ActionsBotInterface::GlobalTarget::GlobalTargetType::ItemOnMap)
                             api->newDirection((CatchChallenger::Direction)(direction-4));
                         else
                         {
                             api->newDirection(direction);
-                            if(!move(api,direction,&playerMap,&player.x,&player.y,true,true))
+                            if(!moveWithoutTeleport(api,direction,&playerMap,&player.x,&player.y,true,true))
                             {
                                 std::cerr << "Blocked on: " << std::to_string(player.x) << "," << std::to_string(player.y) << ", can't move in the direction: " << std::to_string(direction) << std::endl;
                                 BOT_ABORT();
                             }
+                            teleported=teleport(&playerMap,&player.x,&player.y);
                             player.mapId=playerMap->id;
                             checkOnTileEvent(player);
                         }
-                        if(step.second==0)
+                        if(teleported)//the other steps are for the map before the door
+                            player.target.localStep.clear();
+                        else if(step.second==0)
                             player.target.localStep.erase(player.target.localStep.cbegin());
                     }
                     else
                     {
-                        std::cerr << "Blocked on: " << playerMap->map_file << " " << std::to_string(player.x) << "," << std::to_string(player.y) << ", can't move in the direction: " << std::to_string(direction) << " for " << api->getPseudo() << std::endl;
+                        std::cerr << "Blocked on: " << playerMap->map_file << " " << std::to_string(player.x) << "," << std::to_string(player.y) << ", can't move in the direction: " << std::to_string(direction) << " for " << api->getPseudo()
+                                  << ", able to fight: " << api->getAbleToFight() << std::endl;
+                        canGoTo(api,direction,*playerMap,player.x,player.y,true,true,true);//log the reason
                         BOT_ABORT();
                         if(player.target.bestPath.size()>1)
                         {

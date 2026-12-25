@@ -814,6 +814,9 @@ void SocialChat::insert_player(const SIMPLIFIED_PLAYER_ID_FOR_MAP &simplifiedInd
     (void)x;
     (void)y;
     (void)direction;
+    //before sender(): slow with thousands of connections, and all the bots come here
+    if(ui->bots->selectedItems().size()!=1)
+        return;
     CatchChallenger::Api_client_real *api = qobject_cast<CatchChallenger::Api_client_real *>(QObject::sender());
     if(api==NULL)
         return;
@@ -824,6 +827,8 @@ void SocialChat::insert_player(const SIMPLIFIED_PLAYER_ID_FOR_MAP &simplifiedInd
 void SocialChat::remove_player(const SIMPLIFIED_PLAYER_ID_FOR_MAP &id)
 {
     (void)id;
+    if(ui->bots->selectedItems().size()!=1)
+        return;
     CatchChallenger::Api_client_real *api = qobject_cast<CatchChallenger::Api_client_real *>(QObject::sender());
     if(api==NULL)
         return;
@@ -832,6 +837,8 @@ void SocialChat::remove_player(const SIMPLIFIED_PLAYER_ID_FOR_MAP &id)
 
 void SocialChat::dropAllPlayerOnTheMap()
 {
+    if(ui->bots->selectedItems().size()!=1)
+        return;
     CatchChallenger::Api_client_real *api = qobject_cast<CatchChallenger::Api_client_real *>(QObject::sender());
     if(api==NULL)
         return;

@@ -142,6 +142,8 @@ public:
     #ifndef CATCHCHALLENGER_NOXML
     static std::unordered_map<std::string/*file*/, std::unordered_map<uint16_t/*id*/,tinyxml2::XMLElement *> > teleportConditionsUnparsed;
 
+    /// \brief zones, fights, shops, items... of the last tryLoadMap(), it leaves them into map_to_send
+    void moveBaseMapData(CommonMap &mapFinal);
     static void loadAllMapsAndLink(std::vector<CommonMap> &flat_map_list,const std::string &datapack_mapPath,std::vector<Map_semi> &semi_loaded_map,catchchallenger_datapack_map<std::string, CATCHCHALLENGER_TYPE_MAPID> &mapPathToId,std::vector<tinyxml2::XMLDocument*> *xmlDocsToKeep=nullptr,std::vector<MapLoadBuffers> *mapLoadBuffers=nullptr);
 
     #ifdef CATCHCHALLENGER_SERVER
