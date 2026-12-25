@@ -35,6 +35,7 @@ When adding new validation, add a matching broken fixture. Absence of message (o
 * NOXML: generate `datapack-cache.bin` via server `--save`, then recompile with CATCHCHALLENGER_NOXML. Server checks `datapack-cache.bin` mtime matches `server-properties.xml`. Sync mtime if XML modified. Clean cache after each test.
 * `datapack-cache.bin` is NOT endianless: float/double via raw memcpy (HPS), so LE-built cache won't load on BE.
 * Client connects → datapack syncs to server's.
+* Logs: `log_check.py` fails on any line not in `normal_log_lines.txt`; `python3 log_check.py <log>` prints the unknown ones ready to add. Only add a line after checking it is harmless.
 * Resume with `failed.json`: `test/all.sh --continue` → failures in `/mnt/data/perso/tmpfs/failed.json` → fix+`make -j32` → `--continue` re-runs only failed → repeat → `rm failed.json` → full run → repeat if failures.
 * Force fresh: `rm -f /mnt/data/perso/tmpfs/failed.json`.
 * **Resume mode lies twice — check it when verifying a fix.** With a `failed.json` entry a script (a) skips entirely when the entry is empty, printing only "all previously passed, skipping" and exiting 0, and (b) skips the COMPILE steps when the entry lists other cases, so the run uses the OLD binary and a just-made fix looks ineffective. A run whose output has no `[PASS]`/compile lines did not execute. Clear the script's key (or the file) before trusting a green/red verdict.

@@ -35,6 +35,7 @@ import cleanup_helpers
 import cmake_helpers
 import datapack_stage
 import failed_cases as _fc
+import log_check
 import phase_timer
 import process_helpers
 import solo_client
@@ -77,13 +78,6 @@ CLIENTS = {
 # same build as testingbots, testingserver...: not ours to delete
 SHARED_SERVER_BUILD = "server/cli/build/testing-filedb"
 RUN_ROOT = build_paths.build_path("client/build/run-solobots" + SUFFIX)
-
-# what a kick, a flood or a protocol error looks like, on both sides
-BAD_LINE = re.compile(r"Kicked by|kicked|have to be kick|DDOS|[Ff]lood|parseError|"
-                      r"need be aborted before|Protocol wrong|bot error|db queue full|"
-                      r"buff id is not found|"
-                      r"SIGSEGV|SIGABRT|Segmentation fault|terminate called|"
-                      r"AddressSanitizer|runtime error:")
 
 C_GREEN = "\033[92m"; C_RED = "\033[91m"; C_CYAN = "\033[96m"; C_RESET = "\033[0m"
 results = []
@@ -143,10 +137,12 @@ def build(pro, binary, build_dir, label, defines=()):
     return os.path.join(path, binary) if ok else None
 
 
-def bad_lines(path):
-    with open(path, encoding="utf-8", errors="replace") as log:
-        found = [line.strip()[:200] for line in log if BAD_LINE.search(line)]
-    return [f"{len(found)} bad lines, first: {found[0]} ({path})"] if found else []
+def stop_client(client):
+    """Clean quit of the client; the problems found."""
+    code = client.stop()
+    if code == 0:
+        return []
+    return [f"exit {code} instead of a clean quit, see {client.log_path}"]
 
 
 def new_run_dir(name):
@@ -179,7 +175,7 @@ def run_fleet(bot_bin, port, bots, seconds, login, log_path):
             code = "timeout"
     with open(log_path, encoding="utf-8", errors="replace") as log:
         counters = play_line(log.read())
-    problems = bad_lines(log_path)
+    problems = log_check.problems(log_path)
     if code != 0:
         problems.append(f"bot-bench exit {code} ({log_path})")
     if counters.get("on_map", 0) < bots:
@@ -290,12 +286,8 @@ def play_case(client_name, binary, lan, bot_bin):
                      if last[key] == 0]
     if not client.alive():
         problems.append("the client died")
-    code = client.stop()
-    if code != 0:
-        problems.append(f"exit {code} instead of a clean quit with the bots connected")
-        if code is not None and process_helpers.is_sigabrt(code):
-            problems.append(f"abort, see {client.log_path}")
-    problems += bad_lines(client.log_path)
+    problems += stop_client(client)
+    problems += log_check.problems(client.log_path)
     check(name, problems, detail)
 
 
@@ -336,7 +328,7 @@ def fleet_case(server_bin, bot_bin):
         problems.append(f"the server does not listen, see {log_path}")
     server.kill()
     server.wait()
-    check(name, problems + bad_lines(log_path), str(counters))
+    check(name, problems + log_check.problems(log_path), str(counters))
 
 
 def flood_case(client_name, binary):
@@ -358,7 +350,7 @@ def flood_case(client_name, binary):
                 kicked = "Too many chat in sort time" in log.read()
         if not kicked:
             problems.append("10 messages in 1.5s are not seen as a flood")
-    client.stop()
+    problems += stop_client(client)
     check(f"{client_name} chat flood", problems)
 
 
@@ -372,7 +364,7 @@ def light_case(client_name, binary):
     error = client.start(clamp_local(ON_MAP_TIMEOUT))
     if error:
         problems.append(error)
-    client.stop()
+    problems += stop_client(client)
     check(f"{client_name} light client", problems)
 
 

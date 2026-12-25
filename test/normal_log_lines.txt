@@ -1,0 +1,217 @@
+# Normal messages of the clients, the servers and bot-bench: see log_check.py.
+# Never add a kick, a flood or an abort: fix its cause.
+
+# Normal
+!CatchChallenger::CommonDatapackServerSpec::commonDatapackServerSpec.isParsedContent(), don't forget call CommonDatapackServerSpec::parseDatapack(), and when finished Api_protocol::have_main_and_sub_datapack_loaded()
+"%d buff(s) extra loaded"
+"%d monster(s) extra loaded" into %d ms/ %d ms
+"%d plant(s) extra loaded"
+"%s loaded into %dms"
+"Player is logged, cash: %d"
+"QtDatapackClientLoader::parseDatapack()"
+%d SQL city loaded
+%d SQL clan max id
+%d SQL map dictionary
+%d SQL reputation dictionary
+%d SQL skin dictionary
+%d audio ambiance(s) link loaded
+%d crafting recipe(s) loaded
+%d event(s) loaded
+%d file for datapack loaded base, %d file for datapack loaded main, %d file for datapack loaded sub
+%d files for datapack loaded
+%d hash for datapack loaded base, %d hash for datapack loaded main, %d hash for datapack loaded sub
+%d item(s) extra loaded
+%d items(s) loaded
+%d map(s) extra loaded
+%d map(s) loaded into %dms
+%d monster buff(s) loaded
+%d monster drop(s) loaded
+%d monster evolution items(s) loaded
+%d monster items(s) to learn loaded
+%d monster skill(s) loaded
+%d monster(s) collisions loaded
+%d monster(s) loaded
+%d monters drop(s) loaded
+%d new map dictionary entries appended to database%s
+%d new reputation dictionary entries appended to database%s
+%d new skin dictionary entries appended to database%s
+%d new starter dictionary entries appended to database%s
+%d plant(s) loaded
+%d profile loaded
+%d profile text(s) loaded
+%d profile(s) loaded
+%d quest(s) extra loaded
+%d quest(s) loaded
+%d quest(s) text loaded
+%d reputation(s) extra loaded
+%d reputation(s) loaded
+%d server profile(s) loaded
+%d skill(s) extra loaded
+%d skin(s) loaded
+%d trap(s) loaded
+%d type(s) extra loaded
+%d type(s) loaded
+%d visual cat loaded
+%d zone(s) extra loaded
+%d zone(s) loaded
+%s hash for datapack loaded base, %s hash for datapack loaded main, %s hash for datapack loaded sub
+%s: Client::singleMove(), now is in front of wild monster with map: %d(%d,%d)
+%s: Generated bot%s attack: %d (position: %d) at level %d on %d total skill(s)
+%s: Have win against a wild monster
+%s: MapVisibilityAlgorithm_Simple_StoreOnSender::teleportValidatedTo() with mapChange: %d
+%s: You lost the battle
+%s: [chat all]%s
+%s: [chat local]%s
+%s: checkKOOtherMonstersForGain()
+%s: teleportValidatedTo(%d,%d,%d,%d)
+%s: teleportValidatedTo() from protocol
+%s: use the skill: %d
+%d.%dx because the attack is same type as the current monster: %s
+::accept() return %d and errno: %d event or socket ignored: Resource temporarily unavailable
+ALL_ON_MAP_MS %d
+Api_client_real::datapackChecksumDoneBase
+Api_client_real::datapackDownloadFinishedBase()
+Api_client_real::sendDatapackContentBase()
+Api_client_real::sendDatapackContentBase() doDifferedChecksumBase
+Api_protocol::addCharacter() pseudo:%s
+Api_protocol::connectTheExternalSocketInternal()
+Api_protocol::protocol_is_good(), login is empty, normal for login without creation
+Api_protocol::resetAll(): stageConnexion=CatchChallenger::Api_protocol::StageConnexion::Stage%d set at %s:%d
+Api_protocol::selectCharacter() reply for %dxAC %x %s:%d
+Api_protocol::selectCharacter(): %x, select char: %d, charactersGroupIndex: %d, serverUniqueKey: %d, line: %s: %d
+Api_protocol::selectCharacter(uint%d_t,uint%d_t)
+Api_protocol::selectCharacter(uint%d_t,uint%d_t,uint%d_t,uint%d_t)
+Api_protocol::tryLogin()
+Api_protocol_Qt::haveTheDatapack()
+Api_protocol_Qt::have_current_player_info()
+Api_protocol_Qt::stateChanged(%d)
+AutoArgs: --autosolo no savegame found, creating one
+AutoArgs: --autosolo playing savegame: %s
+Base client size without string%s
+Base: Datapack is not empty and get nothing from serveur because the local datapack hash match with the remote%s
+BaseWindow::currentMapLoaded(): map:  %d  with type:  ""
+BaseWindow::protocol_is_good()
+CATCHCHALLENGER_NOAUDIO def, audio disabled
+CatchChallenger protocol version:%s
+CatchChallenger version:%s
+CatchChallenger::CommonDatapack::commonDatapack.parseDatapack end took %dms to parse %s
+CatchChallenger::CommonDatapack::commonDatapack.parseDatapack() other took %dms to parse %s
+CatchChallenger::CommonDatapack::commonDatapack.parseDatapack() took %dms to parse %s
+Chat::new_chat_text()%s
+CommonDatapackServerSpec::applyMonstersRate() drop dual call
+CommonSettingsCommon::commonSettingsCommon.httpDatapackMirrorBase is now:
+CommonSettingsServer::commonSettingsServer.httpDatapackMirrorServer is now:
+Connected to SQLite at %s
+ConnexionManager::stateChanged(%d)
+Datapack, base: %s
+DatapackChecksum::doFullSyncChecksum(%s)
+Exceptions are disabled
+FLEET on_map=%d logins=%d reconnects=%d errors=%d steps=%d fights=%d chats=%d
+GCC %d.%d.%d
+GlobalServerData::serverSettings.daillygift: itemidnumber
+Hash not same%s
+ImageFormats:%s
+Loaded map and other %dms
+Loaded the common datapack into %dms
+Loaded the server SQL datapack into %dms
+Loaded the server static datapack into %dms
+MainWindow::stateChanged(%d)
+MainWindow::stateChanged(%d) mostly quit
+MapController::loadBotOnTheMap() skin empty
+MapControllerMP::datapackParsedMainSub()
+MapControllerMP::insert_player() id=%d pseudo=%s mapId=%d x=%d y=%d direction=%d
+MapControllerMP::loadOtherPlayerFromMap();
+MapControllerMP::reinject_signals() loading current player on mapId=%d x=%d y=%d maps.size()=%d
+MapControllerMP::remove_player() id=%d
+MapControllerMP::resetAll()
+MapItem::setMapPosition() map=%x global_x=%d global_y=%d
+MapVisualiser::MapVisualiser() debugTags=%d useCache=%d openGL=%d
+MapVisualiser::MapVisualiser() ready, mScene=%x mapItem=%x
+MapVisualiserPlayer::finalPlayerStep()
+MapVisualiserPlayer::insert_player_internal()
+MapVisualiserPlayer::insert_player_internal() direction: %d lastTileset: trainer
+MapVisualiserPlayer::insert_player_internal() loading player
+MapVisualiserPlayer::loadPlayerFromCurrentMap() current_map=%d x=%d y=%d centerOnPlayer=%d
+MapVisualiserPlayer::mapDisplayedSlot() mapIndex= %d current_map= %d
+MapVisualiserPlayer::mapDisplayedSlot() mapIndex=%d current_map=%d
+MapVisualiserPlayer::setDatapackPath(%s,test)
+MapVisualiserPlayer::updatePlayerMonsterTile() image not found: %s
+MapVisualiserPlayer::updatePlayerMonsterTile() monster=%d
+OverMapLogic::currentMapLoaded(): map:  %d  with type:  ""
+PLAY on_map=%d logins=%d reconnects=%d errors=%d steps=%d fights=%d chats=%d
+Preload data for server version %d.%d.%d.%d
+QCssParser::parseColorValue: Specified color without alpha value but alpha given: 'rgb %d,%d,%d,%d'
+QFileDevice::flush: No file engine. Is IODevice open?
+QImage to QPixmap: %dms
+QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) "%s"
+QtDatapackChecksum::doDifferedChecksumBase
+QtServer::stop()
+QtServer::stop_internal_server()
+QtServer::stop_internal_server() emit stop_internal_server_signal()
+QtServer::stop_internal_server() moveToThread(QThread::currentThread())
+ScreenTransition::closeEvent()
+ScreenTransition::closeEvent: internalServer->isFinished()
+ScreenTransition::errorString()
+ScreenTransition::is_started(%d)
+Stop character loading for now, then character_selected=false
+This plugin does not support propagateSizeHints()
+Try create account%s
+Try stop
+Visibility: MapVisibilityAlgorithmSelection_Simple: %d %d/%d
+Visibility: view range %dx%d tiles around the player (datapack zoom %d)
+Waiting connection on port %d
+[%d] correctly bind: familly: %d, rp->ai_socktype: %d, rp->ai_protocol: %d, rp->ai_addr: %x, rp->ai_addrlen: %d, port: %d, rp->ai_flags: %d, boot: %dms
+[CENTER DEBUG] centerOnPlayer=TRUE
+[SPAWN] player spawned on map %d at (%d,%d)
+[SQL exec-sync] INSERT%s
+[SQL exec-sync] SELECT%s
+[SQL exec-sync] UPDATE%s
+[SQL read] SELECT%s
+[savePosition] character=%d mapIndex=%d x=%d y=%d last_direction=%d
+_WIN%d are disabled
+bot-bench: %d bot(s) -> %d.%d.%d.%d:%d login=fleet datapack=%s
+bot-bench: %d bot(s) -> %d.%d.%d.%d:%d login=lan datapack=%s
+correctly loaded at %s
+created character with id: %d, returnCode: %d, line: %s: %d
+database dictionary_map query finish
+display mergedConnexionInfoList.size(): %d
+getaddrinfo: NULL
+have character
+info.public_informations.pseudo: Player
+layers options parsed
+map: %x
+merge the music: %dms
+mergedConnexionInfoList.size(): %d
+newConnection(): new CatchChallenger::QtClient connected by TCP socket
+newConnection(): new CatchChallenger::QtClient connected by fake socket
+parseDatapackMainSub took %dms to parse %s(test,)
+qt.core.qmetatype.deprecated: QMetaType: copy construction of type 'QSqlQuery' is deprecated
+set playerTileset here from: %d
+time audio: %dms
+values.at(index): %x
+time image: %dms
+try connect Internal on: : %d
+wait database dictionary_map query
+wait: haveTheDatapack()
+
+# The broken fixtures of map/main/test (see CLAUDE.md)
+Missing "object" properties (item) for the bot: object, file: %s, text: object
+Missing attribute: child->Name(): monster, file: %s
+Missing map,x or y, type: teleport on it, file: %s
+industry point have not the industry attribute: for bot at: %d,%d
+layer Object, unknown object at  %d , %d  type:  ""
+map have empty monster layer:%s:lavatotal luck is not egal to %d (%d) for grass, monsters dropped: child->Name(): lava, file: %s
+wrong teleporter on the map: gym(%d,%d), to gym(%d,%d) because the tp is out of range
+zonecapture point have not the zone attribute: for bot id: %d,%d
+
+# KNOWN, TO INVESTIGATE: frequent, no visible effect in the tests; remove the line once fixed
+"loadOtherPlayerFromMap(), ObjectGroupItem::objectGroupLink not contains current_map->objectGroup"
+"unloadOtherPlayerFromMap(), ObjectGroupItem::objectGroupLink not contains otherPlayer.labelMapObject->objectGroup()"
+"unloadOtherPlayerFromMap(), ObjectGroupItem::objectGroupLink not contains otherPlayer.playerMapObject->objectGroup()"
+Client::addCharacter_return() character already exist then return error %s %d
+Convertion failed and repported at %s:%d
+before "," is not a number: itemidnumber,percentluck
+old_all_map.find(current_map)==old_all_map.cend() in monster follow
+
+# Valgrind: its verdict is the exit code
+==%d==%s
