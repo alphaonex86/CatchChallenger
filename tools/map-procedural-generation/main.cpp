@@ -8,6 +8,7 @@
 #include <algorithm>
 
 #include <libtiled/mapwriter.h>
+#include <libtiled/savefile.h>
 #include <libtiled/mapobject.h>
 #include <libtiled/objectgroup.h>
 #include <libtiled/tileset.h>
@@ -60,6 +61,8 @@ int main(int argc, char *argv[])
     QApplication::setGraphicsSystem(QStringLiteral("raster"));//now use: -platform offscreen
 #endif
     QApplication a(argc, argv);
+    //a run is reproducible: no fdatasync per written map, it was 80% of the wall time
+    Tiled::SaveFile::setSafeSavingEnabled(false);
     QElapsedTimer t;
     QElapsedTimer total;
     total.start();

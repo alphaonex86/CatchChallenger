@@ -22,6 +22,36 @@ const int VoronioForTiledMapTmx::SCALE = 1000;
 VoronioForTiledMapTmx::PolygonZoneMap VoronioForTiledMapTmx::voronoiMap;
 VoronioForTiledMapTmx::PolygonZoneMap VoronioForTiledMapTmx::voronoiMap1px;
 
+enum TileCoverage { TileCoverage_none, TileCoverage_partial, TileCoverage_full };
+
+//a Voronoi cell is convex: only the tiles its outline crosses need the clipping
+static TileCoverage tileCoverage(const QPolygonF &p,const double x,const double y,const double size)
+{
+    bool full=true;
+    int i=0;
+    while(i<p.size())
+    {
+        const QPointF &p0=p.at(i);
+        const QPointF &p1=p.at((i+1)%p.size());
+        const double dx=p1.x()-p0.x(),dy=p1.y()-p0.y();
+        int inside=0,outside=0,corner=0;
+        while(corner<4)
+        {
+            const double cx=x+((corner&1)?size:0.0),cy=y+((corner&2)?size:0.0);
+            const double side=dx*(cy-p0.y())-dy*(cx-p0.x());
+            if(side>=0.0) inside++;
+            if(side<=0.0) outside++;
+            corner++;
+        }
+        if(outside==4 && inside<4)
+            return TileCoverage_none;
+        if(inside<4)
+            full=false;
+        i++;
+    }
+    return full?TileCoverage_full:TileCoverage_partial;
+}
+
 double VoronioForTiledMapTmx::area(const QPolygonF &p) {
     double a = 0.0;
     for (int i = 0; i < p.size() - 1; ++i)
@@ -203,9 +233,12 @@ VoronioForTiledMapTmx::PolygonZoneMap VoronioForTiledMapTmx::computeVoronoi(cons
                 unsigned int x=minX;
                 while(x<maxX)
                 {
-                    const QPolygonF tileRect(QRectF(x,y,tileStep,tileStep));
-                    const QPolygonF &tilePolygon=resultPolygon.intersected(tileRect);
-                    const double &a=area(tilePolygon);
+                    const TileCoverage coverage=tileCoverage(resultPolygon,x,y,tileStep);
+                    double a=0.0;
+                    if(coverage==TileCoverage_full)
+                        a=(double)tileStep*tileStep;
+                    else if(coverage==TileCoverage_partial)
+                        a=area(resultPolygon.intersected(QPolygonF(QRectF(x,y,tileStep,tileStep))));
                     if(a>maxArea)
                         abort();
                     PolygonZoneIndex &tileIndex=polygonZoneMap.tileToPolygonZoneIndex[x+y*w];

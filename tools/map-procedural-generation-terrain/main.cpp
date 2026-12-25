@@ -7,6 +7,7 @@
 #include <iostream>
 
 #include <libtiled/mapwriter.h>
+#include <libtiled/savefile.h>
 #include <libtiled/mapobject.h>
 #include <libtiled/objectgroup.h>
 
@@ -40,6 +41,8 @@ int main(int argc, char *argv[])
 #endif
 
     QApplication a(argc, argv);
+    //a run is reproducible: no fdatasync per written map, it was 80% of the wall time
+    Tiled::SaveFile::setSafeSavingEnabled(false);
     QElapsedTimer t;
 
     a.setOrganizationDomain(QStringLiteral("catchchallenger"));
