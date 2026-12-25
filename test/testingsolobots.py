@@ -196,11 +196,16 @@ def lan_players(client, bot_bin, run_dir, problems):
         log_info(f"LAN {turn}: {counters}")
 
 
-def sample_bots(client, samples, problems):
-    """Follow the bots for PLAY_SECONDS; the counters end into samples."""
+def sample_bots(client, samples, problems, day_night):
+    """Follow the bots for PLAY_SECONDS; the counters end into samples. day_night: change it
+    at each sample, a player not in sync with the server is kicked at its next wild fight."""
     deadline = time.monotonic() + PLAY_SECONDS
+    night = None
     while time.monotonic() < deadline and client.alive() and not problems:
         time.sleep(SAMPLE_SECONDS)
+        if day_night:
+            night = not night
+            client.send_chat("/setevent day " + ("night" if night else "day"))
         status = client.bots_status()
         if status is None:
             problems.append("no answer to /addbots")
@@ -273,7 +278,7 @@ def play_case(client_name, binary, lan, bot_bin):
                                       args=(client, bot_bin, run_dir, lan_problems))
             if lan:
                 thread.start()
-            sample_bots(client, samples, problems)
+            sample_bots(client, samples, problems, not lan)  # open to LAN: no more admin
             if lan:
                 thread.join()
             problems += lan_problems
@@ -281,9 +286,14 @@ def play_case(client_name, binary, lan, bot_bin):
     if samples and not problems:
         last = samples[-1]
         detail += (f", steps={last['steps']} fights={last['fights']} chats={last['chats']} "
-                   f"reconnects={last['reconnects']} fps={min(s['fps'] for s in samples)}")
+                   f"reconnects={last['reconnects']} events={last['events']} fps={min(s['fps'] for s in samples)}")
         problems += [f"no {key} in {PLAY_SECONDS}s" for key in ("fights", "chats", "reconnects")
                      if last[key] == 0]
+        with open(client.log_path, encoding="utf-8", errors="replace") as log:
+            seen = log.read().count("event 0 changed to ")
+        if not lan and (seen < len(samples) - 1 or last["events"] < seen * BOTS / 2):
+            problems.append(f"day/night changed {len(samples)} times, seen {seen} times by the "
+                            f"player, {last['events']} by the {BOTS} bots")
     if not client.alive():
         problems.append("the client died")
     problems += stop_client(client)
@@ -302,6 +312,8 @@ def fleet_case(server_bin, bot_bin):
                    '    <automatic_account_creation value="true"/>\n'
                    f'    <max-players value="{FLEET_BOTS + 100}"/>\n'
                    '    <content><mainDatapackCode value="test"/></content>\n'
+                   '    <programmedEvent><day><day><cycle value="2"/></day><night><cycle value="2"/>'
+                   '<offset value="1"/></night></day></programmedEvent>\n'
                    '</configuration>\n')
     log_path = os.path.join(run_dir, "server.log")
     problems = []
@@ -322,6 +334,8 @@ def fleet_case(server_bin, bot_bin):
                                        os.path.join(run_dir, "bots.log"))
         if counters.get("fights", 0) == 0:
             problems.append("no fight: the regression was not exercised")
+        if counters.get("events", 0) < FLEET_BOTS / 2:
+            problems.append("the day/night change of each minute did not reach the bots")
         if server.poll() is not None:
             problems.append(f"the server exited with {server.returncode}")
     else:

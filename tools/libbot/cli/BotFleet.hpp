@@ -31,6 +31,7 @@ struct BotFleetStats
     uint64_t steps;
     uint64_t fights;
     uint64_t chats;
+    uint64_t eventChanges;//day/night
 };
 
 /** \brief N bots driven by one tick() call: no thread, no timer, no Qt event.

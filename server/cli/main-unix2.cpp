@@ -77,7 +77,9 @@ void send_settings(
     formatedServerNormalSettings.server_port			= stringtouint16(settings->value("server-port"));
     formatedServerNormalSettings.server_ip				= settings->value("server-ip");
     formatedServerNormalSettings.proxy					= settings->value("proxy");
-    formatedServerNormalSettings.proxy_port				= stringtouint16(settings->value("proxy_port"));
+    formatedServerNormalSettings.proxy_port				= 0;
+    if(settings->contains("proxy_port"))
+        formatedServerNormalSettings.proxy_port			= stringtouint16(settings->value("proxy_port"));
     // useSsl removed; see ServerStructures.hpp.
 
     settings->beginGroup("content");

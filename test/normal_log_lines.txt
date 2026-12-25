@@ -106,7 +106,9 @@ ConnexionManager::stateChanged(%d)
 Datapack, base: %s
 DatapackChecksum::doFullSyncChecksum(%s)
 Exceptions are disabled
-FLEET on_map=%d logins=%d reconnects=%d errors=%d steps=%d fights=%d chats=%d
+Client::addCharacter_return() character already exist then return error %s %d
+event %d changed to %d
+FLEET on_map=%d logins=%d reconnects=%d errors=%d steps=%d fights=%d chats=%d events=%d
 GCC %d.%d.%d
 GlobalServerData::serverSettings.daillygift: itemidnumber
 Hash not same%s
@@ -138,7 +140,9 @@ MapVisualiserPlayer::setDatapackPath(%s,test)
 MapVisualiserPlayer::updatePlayerMonsterTile() image not found: %s
 MapVisualiserPlayer::updatePlayerMonsterTile() monster=%d
 OverMapLogic::currentMapLoaded(): map:  %d  with type:  ""
-PLAY on_map=%d logins=%d reconnects=%d errors=%d steps=%d fights=%d chats=%d
+Player: /setevent day day
+Player: /setevent day night
+PLAY on_map=%d logins=%d reconnects=%d errors=%d steps=%d fights=%d chats=%d events=%d
 Preload data for server version %d.%d.%d.%d
 QCssParser::parseColorValue: Specified color without alpha value but alpha given: 'rgb %d,%d,%d,%d'
 QFileDevice::flush: No file engine. Is IODevice open?
@@ -203,15 +207,6 @@ layer Object, unknown object at  %d , %d  type:  ""
 map have empty monster layer:%s:lavatotal luck is not egal to %d (%d) for grass, monsters dropped: child->Name(): lava, file: %s
 wrong teleporter on the map: gym(%d,%d), to gym(%d,%d) because the tp is out of range
 zonecapture point have not the zone attribute: for bot id: %d,%d
-
-# KNOWN, TO INVESTIGATE: frequent, no visible effect in the tests; remove the line once fixed
-"loadOtherPlayerFromMap(), ObjectGroupItem::objectGroupLink not contains current_map->objectGroup"
-"unloadOtherPlayerFromMap(), ObjectGroupItem::objectGroupLink not contains otherPlayer.labelMapObject->objectGroup()"
-"unloadOtherPlayerFromMap(), ObjectGroupItem::objectGroupLink not contains otherPlayer.playerMapObject->objectGroup()"
-Client::addCharacter_return() character already exist then return error %s %d
-Convertion failed and repported at %s:%d
-before "," is not a number: itemidnumber,percentluck
-old_all_map.find(current_map)==old_all_map.cend() in monster follow
 
 # Valgrind: its verdict is the exit code
 ==%d==%s

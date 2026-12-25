@@ -484,10 +484,6 @@ void BaseWindow::connectAllSignals()
         abort();
     if(!connect(client,&CatchChallenger::Api_client_real::QtcityCapture,        this,&BaseWindow::cityCapture,      Qt::QueuedConnection))
         abort();
-    if(!connect(client,&CatchChallenger::Api_client_real::QtsetEvents,          this,&BaseWindow::setEvents,        Qt::QueuedConnection))
-        abort();
-    if(!connect(client,&CatchChallenger::Api_client_real::QtnewEvent,           this,&BaseWindow::newEvent,         Qt::QueuedConnection))
-        abort();
 
     if(!connect(client,&CatchChallenger::Api_client_real::QtcaptureCityYourAreNotLeader,                this,&BaseWindow::captureCityYourAreNotLeader,              Qt::QueuedConnection))
         abort();
@@ -1141,55 +1137,6 @@ void BaseWindow::updateQueryList()
 void BaseWindow::on_toolButton_quit_options_clicked()
 {
     ui->stackedWidget->setCurrentWidget(ui->page_map);
-}
-
-void BaseWindow::newEvent(const uint8_t &event,const uint8_t &event_value)
-{
-    if(this->events.at(event)==event_value)
-    {
-        std::cerr << "event " << event << "already set on " << event_value << std::endl;
-        return;
-    }
-    forcedEvent(event,event_value);
-}
-
-void BaseWindow::forcedEvent(const uint8_t &event,const uint8_t &event_value)
-{
-    if(!mapController->currentMapIsLoaded())
-        return;
-    const std::string &type=mapController->currentMapType();
-    this->events[event]=event_value;
-    //color
-    {
-        if(QtDatapackClientLoader::datapackLoader->has_visualCategory(type))
-        {
-            const std::vector<DatapackClientLoader::VisualCategory::VisualCategoryCondition> &conditions=
-                    QtDatapackClientLoader::datapackLoader->get_visualCategory(type).conditions;
-            unsigned int index=0;
-            while(index<conditions.size())
-            {
-                const DatapackClientLoader::VisualCategory::VisualCategoryCondition &condition=conditions.at(index);
-                if(condition.event<events.size())
-                {
-                    if(events.at(condition.event)==condition.eventValue)
-                    {
-                        mapController->setColor(QColor(condition.color.r,condition.color.g,condition.color.b,condition.color.a),15000);
-                        break;
-                    }
-                }
-                else
-                    qDebug() << QStringLiteral("event for condition out of range: %1 for %2 event(s)").arg(condition.event).arg(events.size());
-                index++;
-            }
-            if(index==conditions.size())
-            {
-                const DatapackClientLoader::CCColor &c=QtDatapackClientLoader::datapackLoader->get_visualCategory(type).defaultColor;
-                mapController->setColor(QColor(c.r,c.g,c.b,c.a),15000);
-            }
-        }
-        else
-            mapController->setColor(Qt::transparent,15000);
-    }
 }
 
 //network

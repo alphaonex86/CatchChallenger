@@ -146,6 +146,11 @@ std::vector<uint8_t> &Api_protocol::getEvents()
     return events;
 }
 
+const std::vector<uint8_t> &Api_protocol::getStepEvents() const
+{
+    return stepEvents;
+}
+
 void Api_protocol::parseIncommingData()
 {
     ProtocolParsingInputOutput::parseIncommingData();
@@ -479,6 +484,8 @@ void Api_protocol::send_player_direction(const Direction &the_direction)
         std::cerr << "character not selected, line: " << __FILE__ << ": " << __LINE__ << std::endl;
         return;
     }
+    if(the_direction>=Direction_move_at_top)
+        stepEvents=events;
     newDirection(the_direction);
 }
 
@@ -1893,6 +1900,7 @@ void Api_protocol::resetAll()
     delayedLogin.queryNumber=0;
     number_of_map=0;
     delayedMessages.clear();
+    delayedEvents.clear();
     haveTheServerList=false;
     haveTheLogicalGroupList=false;
     is_logged=false;
@@ -2422,6 +2430,19 @@ void Api_protocol::have_main_and_sub_datapack_loaded()//can now load player_info
         delayedLogin.queryNumber=0;
         if(!returnCode)
             return;
+    }
+    if(character_selected)
+    {
+        std::vector<DelayedReply> pendingEvents;
+        pendingEvents.swap(delayedEvents);
+        size_t eventIndex=0;
+        while(eventIndex<pendingEvents.size())
+        {
+            const DelayedReply &pendingEvent=pendingEvents.at(eventIndex);
+            if(!parseQuery(pendingEvent.packetCode,pendingEvent.queryNumber,pendingEvent.data.data(),pendingEvent.data.size()))
+                return;
+            eventIndex++;
+        }
     }
     //Process the queued messages on a LOCAL copy. parseMessage() re-queues
     //some messages (0x64/0x6C/...) into delayedMessages while

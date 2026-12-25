@@ -121,6 +121,7 @@ protected:
     void preload_30_sync_other();
     void preload_1_the_data();
     void preload_5_sync_the_events();
+    void programEvent(const uint8_t &eventIndex,const std::unordered_map<std::string,GameServerSettings::ProgrammedEvent> &groups,const uint64_t &now);
     void preload_3_sync_the_ddos();
     bool preload_zone();
     void preload_21_async_industries();

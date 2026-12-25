@@ -135,6 +135,7 @@ public:
     //monotonic ms clock of querySendTime and lastReplyTime()
     static uint64_t queryClockMs();
     std::vector<uint8_t> &getEvents();
+    const std::vector<uint8_t> &getStepEvents() const;
 
     //to manipulate the monsters
     Player_private_and_public_informations player_informations;
@@ -148,6 +149,7 @@ public:
     RescuePoint rescue;
     RescuePoint unvalidated_rescue;
     std::vector<uint8_t> events;
+    std::vector<uint8_t> stepEvents;//when the last step was announced to the server, for its wild fight
 
     //when true, outgoing packets are silently dropped (used by
     //--dropsenddataafteronmap to explore datapack maps locally).
@@ -200,6 +202,7 @@ protected:
         std::string data;
     };
     DelayedReply delayedLogin;
+    std::vector<DelayedReply> delayedEvents;
     struct DelayedMessage
     {
         uint8_t packetCode;

@@ -32,6 +32,7 @@ public:
     uint64_t getSteps() const;
     uint32_t getFights() const;
     uint32_t getChats() const;
+    uint32_t getEventChanges() const;
 
     /// \brief leaving the server now would lose nothing
     bool canLeave() const;
@@ -40,6 +41,7 @@ public:
     bool haveBeatBot(const CATCHCHALLENGER_TYPE_MAPID &mapId,const CATCHCHALLENGER_TYPE_BOTID &botFightId) const override;
 
     void random_seeds(const std::string &data) override;
+    void newEvent(const uint8_t &event,const uint8_t &event_value) override;
     void haveCharacter(const CATCHCHALLENGER_TYPE_MAPID &mapIndex,const COORD_TYPE &x,
                        const COORD_TYPE &y,const Direction &last_direction) override;
     void teleportTo(const CATCHCHALLENGER_TYPE_MAPID &mapId,const COORD_TYPE &x,const COORD_TYPE &y,const Direction &direction) override;
@@ -90,6 +92,7 @@ private:
     uint64_t steps;
     uint32_t fights;
     uint32_t chats;
+    uint32_t eventChanges;
 };
 
 }

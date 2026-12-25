@@ -235,7 +235,11 @@ void NormalServerGlobal::checkSettingsFile(TinyXMLSettings * const settings, con
     {
         settings->setValue("programmedEventFirstInit",true);
         settings->beginGroup("programmedEvent");
+            if(!settings->contains("types"))
+                settings->setValue("types","day");
             settings->beginGroup("day");
+                if(!settings->contains("group"))
+                    settings->setValue("group","day;night");
                 settings->beginGroup("day");
                 if(!settings->contains("value"))
                     settings->setValue("value","day");
@@ -401,7 +405,7 @@ void NormalServerGlobal::checkSettingsFile(TinyXMLSettings * const settings, con
         if(!settings->contains("exportedXml"))
             settings->setValue("exportedXml","");
         if(!settings->contains("daillygift"))
-            settings->setValue("daillygift","itemidnumber,percentluck;itemidnumber,percentluck");
+            settings->setValue("daillygift","");//format: itemidnumber,percentluck;itemidnumber,percentluck
     settings->endGroup();
 
     settings->sync();

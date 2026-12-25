@@ -221,14 +221,12 @@ bool Client::singleMove(const Direction &direction)
     {
         //merge the result event:
         std::vector<uint8_t> mergedEvents(GlobalServerData::serverPrivateVariables.events);
-        if(oldEvents.oldEventList.size()>0)
+        //newest first: the oldest not acknowledged change have the value the client still uses
+        size_t index=oldEvents.oldEventList.size();
+        while(index>0)
         {
-            unsigned int index=0;
-            while(index<oldEvents.oldEventList.size())
-            {
-                mergedEvents[oldEvents.oldEventList.at(index).event]=oldEvents.oldEventList.at(index).eventValue;
-                index++;
-            }
+            index--;
+            mergedEvents[oldEvents.oldEventList.at(index).event]=oldEvents.oldEventList.at(index).eventValue;
         }
         if(generateWildFightIfCollision(map,x,y,public_and_private_informations.items,mergedEvents))
         {

@@ -180,6 +180,8 @@ void MapController::updateBot()
 void MapController::connectAllSignals(CatchChallenger::Api_protocol_Qt *client)
 {
     MapControllerMP::connectAllSignals(client);
+    if(!connect(client,&CatchChallenger::Api_protocol_Qt::QtnewEvent,this,&MapController::newEvent,Qt::QueuedConnection))
+        abort();
     /*#if ! defined (CATCHCHALLENGER_ONLYMAPRENDER)
     if(!connect(client,&CatchChallenger::Api_client_real::Qtinsert_plant,this,&MapController::insert_plant))
         abort();
@@ -615,6 +617,39 @@ void MapController::setColor(const QColor &color, const uint32_t &timeInMS)
         actualColor=tempColor;
         updateColor();
     }
+}
+
+void MapController::updateMapColor(const uint32_t &timeInMS)
+{
+    if(!currentMapIsLoaded())
+        return;
+    const std::string &type=currentMapType();
+    if(!QtDatapackClientLoader::datapackLoader->has_visualCategory(type))
+    {
+        setColor(Qt::transparent,timeInMS);
+        return;
+    }
+    const DatapackClientLoader::VisualCategory &category=QtDatapackClientLoader::datapackLoader->get_visualCategory(type);
+    const std::vector<uint8_t> &events=client->getEvents();
+    DatapackClientLoader::CCColor color=category.defaultColor;
+    unsigned int index=0;
+    while(index<category.conditions.size())
+    {
+        const DatapackClientLoader::VisualCategory::VisualCategoryCondition &condition=category.conditions.at(index);
+        if(condition.event<events.size() && events.at(condition.event)==condition.eventValue)
+        {
+            color=condition.color;
+            break;
+        }
+        index++;
+    }
+    setColor(QColor(color.r,color.g,color.b,color.a),timeInMS);
+}
+
+void MapController::newEvent(const uint8_t &event,const uint8_t &event_value)
+{
+    std::cout << "event " << std::to_string(event) << " changed to " << std::to_string(event_value) << std::endl;
+    updateMapColor(15000);
 }
 
 void MapController::updateColor()

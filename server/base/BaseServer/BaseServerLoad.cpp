@@ -1,4 +1,5 @@
 #include "BaseServer.hpp"
+#include <algorithm>
 #include <iostream>
 #include "../Client.hpp"
 #include "../GlobalServerData.hpp"
@@ -34,58 +35,46 @@ void BaseServer::preload_5_sync_the_events()
         GlobalServerData::serverPrivateVariables.events.push_back(0);
         index++;
     }
+    const uint64_t &now=sFrom1970();
+    std::unordered_map<std::string,std::unordered_map<std::string,GameServerSettings::ProgrammedEvent> >::const_iterator i=
+            GlobalServerData::serverSettings.programmedEventList.cbegin();
+    while(i!=GlobalServerData::serverSettings.programmedEventList.cend())
     {
-        const uint64_t &time=sFrom1970();
-        std::unordered_map<std::string,std::unordered_map<std::string,CatchChallenger::GameServerSettings::ProgrammedEvent>>::iterator i = GlobalServerData::serverSettings.programmedEventList.begin();
-        while(i!=GlobalServerData::serverSettings.programmedEventList.end())
+        index=0;
+        while(index<CommonDatapack::commonDatapack.get_events().size() && CommonDatapack::commonDatapack.get_events().at(index).name!=i->first)
+            index++;
+        if(index<CommonDatapack::commonDatapack.get_events().size())
+            programEvent(static_cast<uint8_t>(index),i->second,now);
+        else
+            std::cerr << "programmed event not found into the datapack: " << i->first << std::endl;
+        ++i;
+    }
+}
+
+//each value start at offset, then at each cycle; the value started last is the current one
+void BaseServer::programEvent(const uint8_t &eventIndex,const std::unordered_map<std::string,GameServerSettings::ProgrammedEvent> &groups,const uint64_t &now)
+{
+    const std::vector<std::string> &values=CommonDatapack::commonDatapack.get_events().at(eventIndex).values;
+    uint32_t lastStart=0xFFFFFFFF;//in second ago
+    std::unordered_map<std::string,GameServerSettings::ProgrammedEvent>::const_iterator i=groups.cbegin();
+    while(i!=groups.cend())
+    {
+        const GameServerSettings::ProgrammedEvent &programmedEvent=i->second;
+        const size_t value=std::distance(values.cbegin(),std::find(values.cbegin(),values.cend(),programmedEvent.value));
+        if(value>=values.size() || programmedEvent.cycle==0)
+            std::cerr << "programmed event ignored, wrong value or cycle: " << i->first << std::endl;
+        else
         {
-            unsigned int index=0;
-            while(index<CommonDatapack::commonDatapack.get_events().size())
+            const uint32_t cycle=programmedEvent.cycle*60;
+            const uint32_t startedSince=static_cast<uint32_t>((now+cycle-(programmedEvent.offset*60)%cycle)%cycle);
+            setEventTimer(eventIndex,static_cast<uint8_t>(value),cycle*1000,(cycle-startedSince)*1000);
+            if(startedSince<lastStart)
             {
-                const Event &event=CommonDatapack::commonDatapack.get_events().at(index);
-                if(event.name==i->first)
-                {
-                    #ifdef CATCHCHALLENGER_GAMESERVER_EVENTSTARTONLOCALTIME
-                    std::map<uint64_t,uint32_t> pastEventStart;
-                    #endif
-                    const std::unordered_map<std::string/*groupName, example: day/night*/,CatchChallenger::GameServerSettings::ProgrammedEvent> &programmedEvent=i->second;
-                    std::unordered_map<std::string,CatchChallenger::GameServerSettings::ProgrammedEvent>::const_iterator j = programmedEvent.begin();
-                    while (j!=programmedEvent.cend())
-                    {
-                        // event.values is std::vector<std::string >
-                        const CatchChallenger::GameServerSettings::ProgrammedEvent &programmedEvent=j->second;
-                        const std::vector<std::string>::const_iterator &iter = std::find(event.values.begin(), event.values.end(), programmedEvent.value);
-                        const size_t &sub_index = std::distance(event.values.begin(), iter);
-                        if(sub_index<event.values.size())
-                        {
-                            uint64_t nextStart=time/(programmedEvent.cycle*60)*(programmedEvent.cycle*60);
-                            while(nextStart<=time)
-                                nextStart+=(programmedEvent.cycle*60);
-                            uint64_t previousStart=nextStart;
-                            while(previousStart>time)
-                                previousStart-=(programmedEvent.cycle*60);
-                            pastEventStart[previousStart]=static_cast<uint8_t>(sub_index);
-                            setEventTimer(static_cast<uint8_t>(index),static_cast<uint8_t>(sub_index),static_cast<unsigned int>(programmedEvent.cycle*1000*60),static_cast<unsigned int>(time-nextStart-1000));
-                        }
-                        else
-                            GlobalServerData::serverSettings.programmedEventList[i->first].erase(i->first);
-                        ++j;
-                    }
-                    #ifdef CATCHCHALLENGER_GAMESERVER_EVENTSTARTONLOCALTIME
-                    if(!pastEventStart.empty())
-                    {
-                        const uint32_t value=pastEventStart.crbegin()->second;
-                        CatchChallenger::Client::setEvent(static_cast<uint8_t>(index),static_cast<uint8_t>(value));
-                    }
-                    #endif
-                    break;
-                }
-                index++;
+                lastStart=startedSince;
+                GlobalServerData::serverPrivateVariables.events[eventIndex]=static_cast<uint8_t>(value);
             }
-            if(index==CommonDatapack::commonDatapack.get_events().size())
-                GlobalServerData::serverSettings.programmedEventList.erase(i->first);
-            ++i;
         }
+        ++i;
     }
 }
 

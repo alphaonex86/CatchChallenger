@@ -998,41 +998,10 @@ void OverMapLogic::currentMapLoaded()
             AudioGL::audio->startAmbiance(finalSound);
     }
     #endif
-    //color
+    if(visualCategory!=type)
     {
-        if(visualCategory!=type)
-        {
-            visualCategory=type;
-            if(QtDatapackClientLoader::datapackLoader->has_visualCategory(type))
-            {
-                const std::vector<QtDatapackClientLoader::VisualCategory::VisualCategoryCondition> &conditions=
-                        QtDatapackClientLoader::datapackLoader->get_visualCategory(type).conditions;
-                unsigned int index=0;
-                while(index<conditions.size())
-                {
-                    const QtDatapackClientLoader::VisualCategory::VisualCategoryCondition &condition=conditions.at(index);
-                    const std::vector<uint8_t> events=connexionManager->client->getEvents();
-                    if(condition.event<events.size())
-                    {
-                        if(events.at(condition.event)==condition.eventValue)
-                        {
-                            ccmap->mapController.setColor(QColor(condition.color.r,condition.color.g,condition.color.b,condition.color.a));
-                            break;
-                        }
-                    }
-                    else
-                        qDebug() << QStringLiteral("event for condition out of range: %1 for %2 event(s)").arg(condition.event).arg(events.size());
-                    index++;
-                }
-                if(index==conditions.size())
-                {
-                    QtDatapackClientLoader::CCColor defaultColor=QtDatapackClientLoader::datapackLoader->get_visualCategory(type).defaultColor;
-                    ccmap->mapController.setColor(QColor(defaultColor.r,defaultColor.g,defaultColor.b,defaultColor.a),15000);
-                }
-            }
-            else
-                ccmap->mapController.setColor(Qt::transparent);
-        }
+        visualCategory=type;
+        ccmap->mapController.updateMapColor();
     }
 }
 

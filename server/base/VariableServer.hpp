@@ -60,8 +60,6 @@
 /// check more, then use more cpu, it's to develop and detect the internal bug
 //#define CATCHCHALLENGER_SERVER_EXTRA_CHECK
 
-#define CATCHCHALLENGER_GAMESERVER_EVENTSTARTONLOCALTIME
-
 //A benchmark drives far more auth / character-select / move traffic per client
 //than a human ever does, which is exactly what the anti-flood counters exist to
 //stop: the load generator gets kicked and the run measures the filter instead

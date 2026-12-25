@@ -114,7 +114,6 @@ void BaseWindow::resetAll()
     datapackFileSize=0;
     evolutionByItem=false;
     lastPlaceDisplayed.clear();
-    events.clear();
     visualCategory.clear();
     add_to_inventoryGainList.clear();
     add_to_inventoryGainTime.clear();
@@ -645,55 +644,6 @@ void BaseWindow::loadSoundSettings()
     }
 }
 
-void BaseWindow::setEvents(const std::vector<std::pair<uint8_t,uint8_t> > &events)
-{
-    this->events.clear();
-    unsigned int index=0;
-    while(index<events.size())
-    {
-        const std::pair<uint8_t,uint8_t> event=events.at(index);
-        if(event.first>=CommonDatapack::commonDatapack.get_events().size())
-        {
-            emit error("BaseWindow::setEvents() event out of range");
-            break;
-        }
-        if(event.second>=CommonDatapack::commonDatapack.get_events().at(event.first).values.size())
-        {
-            emit error("BaseWindow::setEvents() event value out of range");
-            break;
-        }
-        while(this->events.size()<=event.first)
-            this->events.push_back(0);
-        this->events[event.first]=event.second;
-        index++;
-    }
-    load_event();
-}
-
-void BaseWindow::load_event()
-{
-    if(datapackIsParsed)
-    {
-        while((uint32_t)events.size()<CatchChallenger::CommonDatapack::commonDatapack.get_events().size())
-            events.push_back(0);
-    }
-    if((uint32_t)events.size()>CatchChallenger::CommonDatapack::commonDatapack.get_events().size())
-    {
-        while((uint32_t)events.size()>CatchChallenger::CommonDatapack::commonDatapack.get_events().size())
-            events.pop_back();
-        emit error("BaseWindow::load_event() event list biger than it should");
-    }
-    //set the event
-    {
-        uint8_t index=0;
-        while(index<events.size())
-        {
-            forcedEvent(index,events.at(index));
-            index++;
-        }
-    }
-}
-
 void BaseWindow::updateConnectingStatus()
 {
     if(isLogged && datapackIsParsed)
@@ -945,7 +895,6 @@ void BaseWindow::updateConnectingStatus()
             return;
         load_monsters();
         show_reputation();
-        load_event();
         emit gameIsLoaded();
         this->setWindowTitle(QStringLiteral("CatchChallenger - %1").arg(QString::fromStdString(client->getPseudo())));
         ui->stackedWidget->setCurrentWidget(ui->page_map);

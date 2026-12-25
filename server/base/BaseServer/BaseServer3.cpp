@@ -146,7 +146,6 @@ void BaseServer::preload_1_the_data()
         }
         timeDatapack = msFrom1970();
         const uint64_t &now = msFrom1970();
-        preload_5_sync_the_events();
         preload_6_sync_the_datapack();
         preload_7_sync_the_skin();
         preload_8_sync_monsters_drops();
@@ -200,6 +199,9 @@ void BaseServer::preload_1_the_data()
         #endif // CATCHCHALLENGER_NOXML
         #endif // CATCHCHALLENGER_CACHE_HPS
     }
+
+    //after the 2 load ways: it start the timers and depend of the clock, not of the cache
+    preload_5_sync_the_events();
 
     #ifdef CATCHCHALLENGER_BENCHMARK
     {

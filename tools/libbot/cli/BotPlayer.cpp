@@ -41,7 +41,8 @@ BotPlayer::BotPlayer(BotTransport * const transport,BotDatapack * const datapack
     randomSeedsCursor(0),
     steps(0),
     fights(0),
-    chats(0)
+    chats(0),
+    eventChanges(0)
 {
 }
 
@@ -71,6 +72,18 @@ uint32_t BotPlayer::getFights() const
 uint32_t BotPlayer::getChats() const
 {
     return chats;
+}
+
+uint32_t BotPlayer::getEventChanges() const
+{
+    return eventChanges;
+}
+
+void BotPlayer::newEvent(const uint8_t &event,const uint8_t &event_value)
+{
+    (void)event;
+    (void)event_value;
+    eventChanges++;
 }
 
 bool BotPlayer::canLeave() const

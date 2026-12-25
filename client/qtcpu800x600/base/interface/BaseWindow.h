@@ -150,9 +150,6 @@ private slots:
     //verify (after a layout pass) it word-wrapped and stayed inside the widget
     void runDialogOverflowSelfTest();
     void dialogOverflowSelfTestCheck();
-    void setEvents(const std::vector<std::pair<uint8_t, uint8_t> > &events);
-    void newEvent(const uint8_t &event,const uint8_t &event_value);
-    void forcedEvent(const uint8_t &event,const uint8_t &event_value);
 
     //player UI
     void on_pushButton_interface_bag_clicked();
@@ -191,7 +188,6 @@ private slots:
     void load_plant_inventory();
     void load_crafting_inventory();
     void load_monsters();
-    void load_event();
     bool check_monsters();
     bool check_senddata();//with the datapack content
     void show_reputation();
@@ -502,7 +498,6 @@ private:
     uint8_t currentMonsterLevel;
     std::unordered_set<std::string> supportedImageFormats;
     std::string lastPlaceDisplayed;
-    std::vector<uint8_t> events;
     std::string visualCategory;
     QTimer botFightTimer;
     std::vector<std::string> add_to_inventoryGainList;

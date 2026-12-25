@@ -969,18 +969,8 @@ void ScreenTransition::openSolo()
         #endif
         formatedServerSettings.datapack_basePath=datapackPathBase;
 
-        {
-            CatchChallenger::GameServerSettings::ProgrammedEvent &event=formatedServerSettings.programmedEventList["day"]["day"];
-            event.cycle=60;
-            event.offset=0;
-            event.value="day";
-        }
-        {
-            CatchChallenger::GameServerSettings::ProgrammedEvent &event=formatedServerSettings.programmedEventList["day"]["night"];
-            event.cycle=60;
-            event.offset=30;
-            event.value="night";
-        }
+        if(CliClientOptions::takeScreenshotPath.isEmpty())//a screenshot can't depend of the clock
+            QtServer::addDayNightEvents(formatedServerSettings);
         if(!CliClientOptions::mainDatapackCodeOverride.isEmpty())
             CommonSettingsServer::commonSettingsServer.mainDatapackCode=CliClientOptions::mainDatapackCodeOverride.toStdString();
         else

@@ -350,8 +350,6 @@ void MapControllerMP::moveOtherPlayerStepSlotWithPlayer(OtherPlayer &otherPlayer
             {
                 unloadOtherMonsterFromCurrentMap(otherPlayer);
                 otherPlayer.current_monster_map=monsterMapIndex;
-                if(CatchChallenger::QMap_client::old_all_map.find(otherPlayer.current_monster_map)==CatchChallenger::QMap_client::old_all_map.cend())
-                    std::cerr << "old_all_map.find(current_map)==old_all_map.cend() in monster follow" << std::endl;
                 const CatchChallenger::CommonMap &oldMonsterMap=QtDatapackClientLoader::datapackLoader->getMap(oldMonsterMapIndex);
                 if(oldMonsterMap.border.top.mapIndex!=monsterMapIndex && oldMonsterMap.border.bottom.mapIndex!=monsterMapIndex &&
                    oldMonsterMap.border.left.mapIndex!=monsterMapIndex && oldMonsterMap.border.right.mapIndex!=monsterMapIndex)

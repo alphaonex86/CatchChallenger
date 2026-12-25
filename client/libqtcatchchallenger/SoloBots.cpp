@@ -127,7 +127,8 @@ std::string SoloBots::status() const
             " errors="+std::to_string(stats.errors)+
             " steps="+std::to_string(stats.steps)+
             " fights="+std::to_string(stats.fights)+
-            " chats="+std::to_string(stats.chats);
+            " chats="+std::to_string(stats.chats)+
+            " events="+std::to_string(stats.eventChanges);
     if(!fleet->getLastError().empty())
         text+=" last error: "+fleet->getLastError();
     return text;

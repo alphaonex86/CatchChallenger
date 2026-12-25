@@ -687,8 +687,6 @@ void MapVisualiserPlayer::moveStepSlot()
                 if(old_monster_map!=current_monster_map)
                 {
                     unloadMonsterFromCurrentMap();
-                    if(CatchChallenger::QMap_client::old_all_map.find(current_monster_map)==CatchChallenger::QMap_client::old_all_map.cend())
-                        std::cerr << "old_all_map.find(current_monster_map)==old_all_map.cend() in monster follow" << std::endl;
                     loadMonsterFromCurrentMap();
                 }
 

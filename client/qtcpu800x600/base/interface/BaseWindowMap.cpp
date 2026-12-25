@@ -346,40 +346,10 @@ void BaseWindow::currentMapLoaded()
         }
     }
     #endif
-    //color
+    if(visualCategory!=type)
     {
-        if(visualCategory!=type)
-        {
-            visualCategory=type;
-            if(QtDatapackClientLoader::datapackLoader->has_visualCategory(type))
-            {
-                const std::vector<DatapackClientLoader::VisualCategory::VisualCategoryCondition> &conditions=
-                        QtDatapackClientLoader::datapackLoader->get_visualCategory(type).conditions;
-                unsigned int index=0;
-                while(index<conditions.size())
-                {
-                    const DatapackClientLoader::VisualCategory::VisualCategoryCondition &condition=conditions.at(index);
-                    if(condition.event<events.size())
-                    {
-                        if(events.at(condition.event)==condition.eventValue)
-                        {
-                            mapController->setColor(QColor(condition.color.r,condition.color.g,condition.color.b,condition.color.a));
-                            break;
-                        }
-                    }
-                    else
-                        qDebug() << QStringLiteral("event for condition out of range: %1 for %2 event(s)").arg(condition.event).arg(events.size());
-                    index++;
-                }
-                if(index==conditions.size())
-                {
-                    const DatapackClientLoader::CCColor &c=QtDatapackClientLoader::datapackLoader->get_visualCategory(type).defaultColor;
-                    mapController->setColor(QColor(c.r,c.g,c.b,c.a));
-                }
-            }
-            else
-                mapController->setColor(Qt::transparent);
-        }
+        visualCategory=type;
+        mapController->updateMapColor();
     }
 }
 

@@ -81,6 +81,16 @@ bool Api_protocol::parseQuery(const uint8_t &packetCode, const uint8_t &queryNum
         //Event change
         case 0xE2:
         {
+            if(!character_selected)
+            {
+                //the datapack is still loading: the login reply is delayed, then this too
+                DelayedReply delayedEvent;
+                delayedEvent.packetCode=packetCode;
+                delayedEvent.queryNumber=queryNumber;
+                delayedEvent.data=std::string(data,size);
+                delayedEvents.push_back(delayedEvent);
+                return true;
+            }
             uint8_t event,event_value;
             if((size-pos)<(unsigned int)sizeof(uint8_t)*2)
             {
@@ -97,6 +107,9 @@ bool Api_protocol::parseQuery(const uint8_t &packetCode, const uint8_t &queryNum
                 parseError("Protocol wrong or corrupted",std::string("event index > than max, line: ")+std::string(__FILE__)+":"+std::to_string(__LINE__));
                 return false;
             }
+            //the server use the new value after the reply: send before the steps done with the old one
+            if(last_direction_is_set)
+                stopMove();
             this->events[event]=event_value;
 
             newEvent(event,event_value);

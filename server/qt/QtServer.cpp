@@ -1,5 +1,6 @@
 #include "QtServer.hpp"
 #include <iostream>
+#include <limits>
 #include "QFakeServer.hpp"
 #include "QFakeSocket.hpp"
 #include "timer/QtPlayerUpdater.hpp"
@@ -498,6 +499,24 @@ void QtServer::loadAndFixSettings()
 
 void QtServer::setEventTimer(const uint8_t &event,const uint8_t &value,const unsigned int &time,const unsigned int &start)
 {
+    if(time>static_cast<unsigned int>(std::numeric_limits<int>::max()))
+    {
+        std::cerr << "event cycle too long for QTimer, ignored: " << time << "ms" << std::endl;
+        return;
+    }
+    qtServerPrivateVariables->timerEvents.push_back(new QtTimerEvents(static_cast<int>(time),static_cast<int>(start),event,value));
+}
+
+void QtServer::addDayNightEvents(CatchChallenger::GameServerSettings &settings)
+{
+    CatchChallenger::GameServerSettings::ProgrammedEvent event;
+    event.cycle=60;
+    event.offset=0;
+    event.value="day";
+    settings.programmedEventList["day"]["day"]=event;
+    event.offset=30;
+    event.value="night";
+    settings.programmedEventList["day"]["night"]=event;
 }
 
 void QtServer::preload_the_visibility_algorithm()
@@ -510,6 +529,14 @@ void QtServer::unload_the_visibility_algorithm()
 
 void QtServer::unload_the_events()
 {
+    CatchChallenger::GlobalServerData::serverPrivateVariables.events.clear();
+    unsigned int index=0;
+    while(index<qtServerPrivateVariables->timerEvents.size())
+    {
+        delete qtServerPrivateVariables->timerEvents.at(index);
+        index++;
+    }
+    qtServerPrivateVariables->timerEvents.clear();
 }
 
 #if defined(CATCHCHALLENGER_SOLO) && ! defined(CATCHCHALLENGER_NO_TCPSOCKET) && defined(CATCHCHALLENGER_SOLO) && defined(CATCHCHALLENGER_MULTI)

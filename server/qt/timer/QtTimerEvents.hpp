@@ -2,20 +2,20 @@
 #define QTTIMEREVENTS_H
 
 #include <QTimer>
+#include <cstdint>
 
 class QtTimerEvents : public QObject
 {
     Q_OBJECT
 public:
-    QtTimerEvents(const int &ms,const int &offset,const unsigned char &event,const unsigned char &value);
+    QtTimerEvents(const int &cycle/*ms*/,const int &firstStart/*ms*/,const uint8_t &event,const uint8_t &value);
 private:
-    const unsigned char event;
-    const unsigned char value;
-    QTimer offset;
+    const int cycle;
+    const uint8_t event;
+    const uint8_t value;
     QTimer timer;
 private:
-    void offsetFinish();
     void timerFinish();
 };
 
-#endif // TIMERDDOS_H
+#endif // QTTIMEREVENTS_H

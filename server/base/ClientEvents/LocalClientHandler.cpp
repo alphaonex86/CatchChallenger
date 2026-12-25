@@ -277,7 +277,9 @@ void Client::removeCash(const uint64_t &cash)
 
 void Client::setEvent(const uint8_t &event, const uint8_t &new_value)
 {
-    const uint8_t &event_value=GlobalServerData::serverPrivateVariables.events.at(event);
+    const uint8_t event_value=GlobalServerData::serverPrivateVariables.events.at(event);
+    if(event_value==new_value)
+        return;
     const uint64_t &now = sFrom1970();
 
     //send the network reply
@@ -288,11 +290,11 @@ void Client::setEvent(const uint8_t &event, const uint8_t &new_value)
     unsigned int index=0;
     while(index<ClientList::list->size())
     {
-        if(ClientList::list->isNull(index))
+        if(!ClientList::list->isNull(index))
         {
             Client &c=ClientList::list->rw(index);
-            c.sendNewEvent(ProtocolParsingBase::tempBigBufferForOutput,4);
             c.addEventInQueue(event,event_value,now);
+            c.sendNewEvent(ProtocolParsingBase::tempBigBufferForOutput,4);
         }
         index++;
     }

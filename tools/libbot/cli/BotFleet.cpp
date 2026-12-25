@@ -79,6 +79,7 @@ BotFleetStats BotFleet::getStats() const
             total.steps+=bot->getSteps();
             total.fights+=bot->getFights();
             total.chats+=bot->getChats();
+            total.eventChanges+=bot->getEventChanges();
         }
         index++;
     }
@@ -104,6 +105,7 @@ void BotFleet::removeBot(const uint32_t &number,const uint64_t &nowMs)
     stats.steps+=slot.bot->getSteps();
     stats.fights+=slot.bot->getFights();
     stats.chats+=slot.bot->getChats();
+    stats.eventChanges+=slot.bot->getEventChanges();
     if(slot.onMap)
         neighbourhood.onMap--;
     else

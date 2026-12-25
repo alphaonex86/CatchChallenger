@@ -24,6 +24,7 @@ public:
     bool remove_plant_full(const CATCHCHALLENGER_TYPE_MAPID &mapIndex,const COORD_TYPE &x,const COORD_TYPE &y);
     bool insert_plant_full(const CATCHCHALLENGER_TYPE_MAPID &mapIndex,const COORD_TYPE &x,const COORD_TYPE &y,const uint8_t &plant_id,const uint16_t &seconds_to_mature);
     void setColor(const QColor &color, const uint32_t &timeInMS=0);
+    void updateMapColor(const uint32_t &timeInMS=0);//from the type of the current map and the events, like the night
     virtual bool asyncMapLoaded(const CATCHCHALLENGER_TYPE_MAPID &mapIndex,QMap_client * tempMapObject);
 private:
     Tiled::SharedTileset botFlags;
@@ -47,6 +48,7 @@ protected slots:
     void updateColor();
     void loadPlayerFromCurrentMap();
     void updateBot();
+    void newEvent(const uint8_t &event,const uint8_t &event_value);
 public slots:
     virtual void datapackParsed();
     virtual void datapackParsedMainSub();

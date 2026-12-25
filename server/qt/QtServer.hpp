@@ -27,6 +27,7 @@ class DLL_PUBLIC QtServer : public QObject, public CatchChallenger::BaseServer
 public:
     QtServer();
     static QtServerPrivateVariables *qtServerPrivateVariables;
+    static void addDayNightEvents(CatchChallenger::GameServerSettings &settings);
     virtual ~QtServer();
     void preload_the_city_capture();
     void removeOneClient();

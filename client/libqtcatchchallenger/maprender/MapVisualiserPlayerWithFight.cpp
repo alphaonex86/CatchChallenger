@@ -134,7 +134,7 @@ bool MapVisualiserPlayerWithFight::haveStopTileAction()
         {
             if(inMove)
             {
-                if(client->generateWildFightIfCollision(logicalMap,x,y,client->get_player_informations().items,client->getEvents()))
+                if(client->generateWildFightIfCollision(logicalMap,x,y,client->get_player_informations().items,client->getStepEvents()))
                 {
                     inMove=false;
                     emit send_player_direction(direction);

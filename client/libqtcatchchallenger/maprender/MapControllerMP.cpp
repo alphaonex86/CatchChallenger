@@ -396,7 +396,7 @@ void MapControllerMP::loadOtherPlayerFromMap(const OtherPlayer &otherPlayer,cons
             }
         }
     }
-    else
+    else if(presumed_map_pointer->displayed)//else the player took a door: destination loaded but not drawn, no sprite until the server removes it
         qDebug() << QStringLiteral("loadOtherPlayerFromMap(), ObjectGroupItem::objectGroupLink not contains current_map->objectGroup");
 
     loadOtherMonsterFromCurrentMap(otherPlayer);
@@ -445,7 +445,7 @@ void MapControllerMP::unloadOtherPlayerFromMap(const OtherPlayer &otherPlayer)
     {
         if(ObjectGroupItem::objectGroupLink.find(otherPlayer.playerMapObject->objectGroup())!=ObjectGroupItem::objectGroupLink.cend())
             ObjectGroupItem::objectGroupLink.at(otherPlayer.playerMapObject->objectGroup())->removeObject(otherPlayer.playerMapObject);
-        else
+        else if(otherPlayer.playerMapObject->objectGroup()!=nullptr)//null: was on a not drawn map
             qDebug() << QStringLiteral("unloadOtherPlayerFromMap(), ObjectGroupItem::objectGroupLink not contains otherPlayer.playerMapObject->objectGroup()");
     }
     else
@@ -455,7 +455,7 @@ void MapControllerMP::unloadOtherPlayerFromMap(const OtherPlayer &otherPlayer)
         //unload the player sprite
         if(ObjectGroupItem::objectGroupLink.find(otherPlayer.labelMapObject->objectGroup())!=ObjectGroupItem::objectGroupLink.cend())
             ObjectGroupItem::objectGroupLink.at(otherPlayer.labelMapObject->objectGroup())->removeObject(otherPlayer.labelMapObject);
-        else
+        else if(otherPlayer.labelMapObject->objectGroup()!=nullptr)
             qDebug() << QStringLiteral("unloadOtherPlayerFromMap(), ObjectGroupItem::objectGroupLink not contains otherPlayer.labelMapObject->objectGroup()");
     }
     /* done into remove_player_final()

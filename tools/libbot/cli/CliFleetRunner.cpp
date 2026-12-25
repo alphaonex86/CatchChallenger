@@ -29,7 +29,7 @@ void CliFleetRunner::printStats(const char * const name,const BotFleetStats &sta
     std::cout << name << " on_map=" << stats.onMap << " logins=" << stats.logins
               << " reconnects=" << stats.reconnects << " errors=" << stats.errors
               << " steps=" << stats.steps << " fights=" << stats.fights
-              << " chats=" << stats.chats << std::endl;
+              << " chats=" << stats.chats << " events=" << stats.eventChanges << std::endl;
 }
 
 /// \brief one socket by bot: the soft limit (1024 usually) is too low for thousands
