@@ -8,6 +8,8 @@ Checks what the engine needs and what a player would notice:
   * the bots of a map xml and the bot objects of its tmx match, and every
     <a href="N"> points at a step the bot really has,
   * skins exist in the datapack, tilesets referenced by a map exist,
+  * every town has a shop and a heal, every map holding water has its <water>
+    encounters, no one-way ledge closes the player in,
   * NO franchise wording anywhere in the generated text (original content only).
 
 Usage: check-generated.py [dest-dir] [--datapack <dir>] [--label <name>]
@@ -227,6 +229,66 @@ def check_fight_lines(path, xmlPath, objects, layers, width, height, problems):
                 walked += 1
 
 
+LEDGE_DIRECTIONS = {"LedgesDown": (0, 1), "LedgesUp": (0, -1),
+                    "LedgesLeft": (-1, 0), "LedgesRight": (1, 0)}
+
+
+def ledge_cells(layers, width):
+    """{(x, y): the only step that enters and leaves it}"""
+    cells = {}
+    for name in LEDGE_DIRECTIONS:
+        for grid in (layers or {}).get(name, []):
+            for index, gid in enumerate(grid):
+                if gid:
+                    cells[(index % width, index // width)] = LEDGE_DIRECTIONS[name]
+    return cells
+
+
+def flood(starts, layers, width, height, ledges, backward):
+    """cells reached from starts; backward = cells the starts are reached FROM"""
+    seen = set(starts)
+    queue = list(starts)
+    while queue:
+        x, y = queue.pop()
+        for step in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            nx, ny = (x - step[0], y - step[1]) if backward else (x + step[0], y + step[1])
+            if (nx, ny) not in seen and not blocked(layers, width, height, nx, ny):
+                if ledges.get((x, y), step) == step and ledges.get((nx, ny), step) == step:
+                    seen.add((nx, ny))
+                    queue.append((nx, ny))
+    return seen
+
+
+def check_ledges(path, layers, width, height, problems):
+    """a ledge is one-way: whoever jumps it must still find a way off the map"""
+    ledges = ledge_cells(layers, width)
+    if ledges:
+        exits = [(x, y) for x in range(width) for y in range(height)
+                 if (x in (0, width - 1) or y in (0, height - 1))
+                 and not blocked(layers, width, height, x, y)
+                 and (ground_at(layers, width, height, x, y)
+                      or water_at(layers, width, height, x, y))]
+        entered = flood(exits, layers, width, height, ledges, False)
+        trapped = entered - flood(exits, layers, width, height, ledges, True)
+        if trapped:
+            problems.append((path, "%d cell(s) behind a ledge have no way back, "
+                             "first %d,%d" % ((len(trapped),) + min(trapped))))
+    return len(ledges)
+
+
+def check_town(root, town, problems):
+    """a town sells and heals, whatever building holds the bot"""
+    steps = set()
+    for folder, _, files in os.walk(os.path.join(root, town)):
+        for name in files:
+            if name.endswith(".xml"):
+                steps.update(re.findall(r'<step[^>]*type="([^"]*)"', open(
+                    os.path.join(folder, name), encoding="utf-8").read()))
+    for wanted in ("shop", "heal"):
+        if wanted not in steps:
+            problems.append((os.path.join(root, town), "town without any " + wanted))
+
+
 def check_text(path, problems):
     text = open(path, encoding="utf-8").read()
     lowered = text.lower()
@@ -264,6 +326,7 @@ def main():
 
     problems = []
     doors = 0
+    ledges = 0
     maps = {}
     for folder, _, files in os.walk(root):
         for name in files:
@@ -272,8 +335,12 @@ def main():
             if name.endswith(".tmx") and name != "all.tmx":
                 path = os.path.join(folder, name)
                 maps[os.path.normpath(path)] = read_map(path)
+    for town in sorted(os.listdir(root)):
+        if os.path.isfile(os.path.join(root, town, town + ".tmx")):
+            check_town(root, town, problems)
     for path in sorted(maps):
         width, height, layers, objects = maps[path]
+        ledges += check_ledges(path, layers, width, height, problems)
         folder = os.path.dirname(path)
         exits = 0
         botCells = {}
@@ -433,6 +500,13 @@ def main():
         if not isChunk and exits == 0:
             problems.append((path, "interior without any way out"))
         xmlPath = path[:-4] + ".xml"
+        if isChunk and layers is not None:
+            haveWater = any(any(grid) for grid in layers.get("Water", []))
+            haveEncounter = os.path.exists(xmlPath) and \
+                "<water>" in open(xmlPath, encoding="utf-8").read()
+            if haveWater != haveEncounter:
+                problems.append((path, "water without <water> encounters" if haveWater
+                                 else "<water> encounters without water"))
         if os.path.exists(xmlPath):
             check_text(xmlPath, problems)
             check_fight_lines(path, xmlPath, objects, layers, width, height,
@@ -450,8 +524,8 @@ def main():
 
     for path, message in problems:
         print("ERROR " + os.path.relpath(path, arguments.dest) + ": " + message)
-    print("\n%d maps, %d teleports, %d problems" %
-          (len(maps), doors, len(problems)))
+    print("\n%d maps, %d teleports, %d ledge cells, %d problems" %
+          (len(maps), doors, ledges, len(problems)))
     return 1 if problems else 0
 
 

@@ -1,0 +1,683 @@
+#include "LoadMapAll.h"
+
+#include <libtiled/tile.h>
+#include <libtiled/tilelayer.h>
+
+#include <algorithm>
+#include <iostream>
+#include <queue>
+
+#include "../map-procedural-generation-terrain/CustomRand.h"
+#include "../map-procedural-generation-terrain/LoadMap.h"
+#include "../map-procedural-generation-terrain/MapBrush.h"
+
+//The readable layout of a chunk: the path of a road, its ledges, the groves of a
+//town. Everything is a rigid block on the 2-tile grid of LoadMapAll::roadData.
+
+static const unsigned int cellScale=2;
+static const unsigned int roadCodePath=0x1;
+static const unsigned int roadCodeGrass=0x3;
+static const unsigned int roadCodeStair=0x4;
+static const unsigned int roadCodeLedgeDown=0x80;
+
+std::vector<bool> LoadMapAll::keepClear;
+
+int LoadMapAll::borderTileIndex(const unsigned int &outside)
+{
+    if(outside&2)
+    {
+        if(outside&8)
+            return 0;
+        return (outside&16)?2:1;
+    }
+    if(outside&64)
+    {
+        if(outside&8)
+            return 6;
+        return (outside&16)?4:5;
+    }
+    if(outside&8)
+        return 7;
+    if(outside&16)
+        return 3;
+    if(outside&128)
+        return 8;
+    if(outside&32)
+        return 9;
+    if(outside&1)
+        return 11;
+    if(outside&4)
+        return 10;
+    return -1;
+}
+
+void LoadMapAll::markKeepClear(const Tiled::Map &worldMap,const unsigned int &x,const unsigned int &y)
+{
+    const size_t cellCount=(size_t)worldMap.width()*(size_t)worldMap.height();
+    if(keepClear.size()!=cellCount)
+        keepClear.assign(cellCount,false);
+    if(x<(unsigned int)worldMap.width() && y<(unsigned int)worldMap.height())
+        keepClear[x+y*(size_t)worldMap.width()]=true;
+}
+
+bool LoadMapAll::isKeptClear(const Tiled::Map &worldMap,const unsigned int &x,const unsigned int &y)
+{
+    if(keepClear.empty())
+        return false;
+    return keepClear.at(x+y*(size_t)worldMap.width());
+}
+
+//ONE road chunk seen by the passes below
+struct RoadChunk
+{
+    const Tiled::TileLayer *collisions;
+    const Tiled::TileLayer *water;
+    const unsigned int *map;
+    int originX,originY;
+    int width,height;
+};
+
+static unsigned int roadCode(const RoadChunk &chunk,const int x,const int y)
+{
+    return chunk.map[x/(int)cellScale+y/(int)cellScale*(chunk.width/(int)cellScale)];
+}
+
+static bool roadTileFree(const RoadChunk &chunk,const int x,const int y)
+{
+    const unsigned int code=roadCode(chunk,x,y);
+    if(code!=roadCodePath && code!=roadCodeGrass && code!=roadCodeStair)
+        return false;
+    return chunk.collisions->cellAt(chunk.originX+x,chunk.originY+y).tile()==NULL
+            && chunk.water->cellAt(chunk.originX+x,chunk.originY+y).tile()==NULL;
+}
+
+struct RouteStep
+{
+    unsigned int cost;
+    int state;
+    bool operator<(const RouteStep &other) const
+    {
+        if(cost!=other.cost)
+            return cost>other.cost;//priority_queue pops the greatest
+        return state>other.state;
+    }
+};
+
+//cheapest 2x2 brush route from start to a cell already in path: a turn is dear,
+//so the way comes out as long straight strokes, and tall grass is avoided
+static bool routeToPath(const RoadChunk &chunk,const std::pair<int,int> &start,std::vector<unsigned char> &path)
+{
+    static const int stepX[4]={0,0,-1,1};
+    static const int stepY[4]={-1,1,0,0};
+    static const unsigned int tileCost=10,grassCost=20,turnCost=60;
+    const int stateCount=chunk.width*chunk.height*4;
+    std::vector<unsigned int> best(stateCount,0xFFFFFFFF);
+    std::vector<int> parent(stateCount,-1);
+    std::priority_queue<RouteStep> queue;
+    int direction=0;
+    while(direction<4)
+    {
+        RouteStep first;
+        first.cost=0;
+        first.state=(start.first+start.second*chunk.width)*4+direction;
+        best[first.state]=0;
+        queue.push(first);
+        direction++;
+    }
+    int found=-1;
+    while(!queue.empty() && found<0)
+    {
+        const RouteStep current=queue.top();
+        queue.pop();
+        if(current.cost==best.at(current.state))
+        {
+            const int x=(current.state/4)%chunk.width;
+            const int y=(current.state/4)/chunk.width;
+            if(path.at(x+y*chunk.width)==2)
+                found=current.state;
+            else
+            {
+                direction=0;
+                while(direction<4)
+                {
+                    const int nextX=x+stepX[direction];
+                    const int nextY=y+stepY[direction];
+                    if(nextX>=0 && nextY>=0 && nextX+1<chunk.width && nextY+1<chunk.height
+                            && roadTileFree(chunk,nextX,nextY) && roadTileFree(chunk,nextX+1,nextY)
+                            && roadTileFree(chunk,nextX,nextY+1) && roadTileFree(chunk,nextX+1,nextY+1))
+                    {
+                        RouteStep next;
+                        next.cost=current.cost+tileCost;
+                        if(roadCode(chunk,nextX,nextY)==roadCodeGrass)
+                            next.cost+=grassCost;
+                        if(direction!=current.state%4)
+                            next.cost+=turnCost;
+                        next.state=(nextX+nextY*chunk.width)*4+direction;
+                        if(next.cost<best.at(next.state))
+                        {
+                            best[next.state]=next.cost;
+                            parent[next.state]=current.state;
+                            queue.push(next);
+                        }
+                    }
+                    direction++;
+                }
+            }
+        }
+    }
+    if(found<0)
+        return false;
+    int state=found;
+    while(state>=0)
+    {
+        const int anchor=state/4;
+        path[anchor]=2;//2 = brush anchor, 1 = covered by the brush
+        const int covered[3]={anchor+1,anchor+chunk.width,anchor+chunk.width+1};
+        int index=0;
+        while(index<3)
+        {
+            if(path.at(covered[index])==0)
+                path[covered[index]]=1;
+            index++;
+        }
+        state=parent.at(state);
+    }
+    return true;
+}
+
+bool LoadMapAll::routeRoadPath(const Tiled::Map &worldMap,const unsigned int &chunkX,const unsigned int &chunkY,
+                               const SettingsAll::SettingsExtra &setting,std::vector<unsigned char> &path)
+{
+    RoadChunk chunk;
+    chunk.collisions=LoadMap::searchTileLayerByName(worldMap,"Collisions");
+    chunk.water=LoadMap::searchTileLayerByName(worldMap,"Water");
+    chunk.map=roadData[chunkX+chunkY*setting.mapXCount];
+    chunk.width=(int)setting.mapWidth;
+    chunk.height=(int)setting.mapHeight;
+    chunk.originX=(int)chunkX*chunk.width;
+    chunk.originY=(int)chunkY*chunk.height;
+    path.assign(chunk.width*chunk.height,0);
+    const int middleX=chunk.width/2-1;
+    const int middleY=chunk.height/2-1;
+    const uint8_t orientation=mapPathDirection[chunkX+chunkY*setting.mapXCount];
+    std::vector<std::pair<int,int> > entries;
+    if(orientation&Orientation_top)
+        entries.push_back(std::pair<int,int>(middleX,0));
+    if(orientation&Orientation_bottom)
+        entries.push_back(std::pair<int,int>(middleX,chunk.height-2));
+    if(orientation&Orientation_left)
+        entries.push_back(std::pair<int,int>(0,middleY));
+    if(orientation&Orientation_right)
+        entries.push_back(std::pair<int,int>(chunk.width-2,middleY));
+    if(entries.size()==1)
+        entries.push_back(std::pair<int,int>(middleX,middleY));
+    if(entries.empty())
+        return true;
+    path[entries.front().first+entries.front().second*chunk.width]=2;
+    bool complete=true;
+    unsigned int index=1;
+    while(index<entries.size())
+    {
+        if(!routeToPath(chunk,entries.at(index),path))
+            complete=false;
+        index++;
+    }
+    return complete;
+}
+
+void LoadMapAll::paintRoadPath(Tiled::Map &worldMap,const unsigned int &chunkX,const unsigned int &chunkY,
+                               const SettingsAll::SettingsExtra &setting,const LoadMap::Terrain &terrain,
+                               const std::vector<unsigned char> &path)
+{
+    Tiled::TileLayer * const walkable=LoadMap::searchTileLayerByName(worldMap,"Walkable");
+    Tiled::TileLayer * const onGrass=LoadMap::searchTileLayerByName(worldMap,"OnGrass");
+    const unsigned int * const map=roadData[chunkX+chunkY*setting.mapXCount];
+    const int width=(int)setting.mapWidth;
+    const int height=(int)setting.mapHeight;
+    int y=0;
+    while(y<height)
+    {
+        int x=0;
+        while(x<width)
+        {
+            const unsigned int worldX=chunkX*setting.mapWidth+x;
+            const unsigned int worldY=chunkY*setting.mapHeight+y;
+            if(path.at(x+y*width)!=0)
+                markKeepClear(worldMap,worldX,worldY);
+            //the path stops where the player has to cross tall grass or a stair,
+            //and shows nothing on a ground that is already its own terrain
+            if(path.at(x+y*width)!=0
+                    && map[x/(int)cellScale+y/(int)cellScale*(width/(int)cellScale)]==roadCodePath
+                    && walkable->cellAt(worldX,worldY).tile()!=terrain.tile)
+            {
+                unsigned int outside=0;
+                unsigned int bit=0;
+                int stepY=-1;
+                while(stepY<=1)
+                {
+                    int stepX=-1;
+                    while(stepX<=1)
+                    {
+                        if(stepX!=0 || stepY!=0)
+                        {
+                            const int nextX=x+stepX;
+                            const int nextY=y+stepY;
+                            //beyond the border the next map goes on with the path
+                            if(nextX>=0 && nextY>=0 && nextX<width && nextY<height)
+                                if(path.at(nextX+nextY*width)==0)
+                                    outside|=(1u<<bit);
+                            bit++;
+                        }
+                        stepX++;
+                    }
+                    stepY++;
+                }
+                const int border=borderTileIndex(outside);
+                if(border<0)
+                {
+                    walkable->setCell(worldX,worldY,Tiled::Cell(terrain.tile));
+                    onGrass->setCell(worldX,worldY,Tiled::Cell());
+                }
+                else
+                    onGrass->setCell(worldX,worldY,Tiled::Cell(terrain.transition_tile.at(border)));
+            }
+            x++;
+        }
+        y++;
+    }
+}
+
+struct LedgeLine
+{
+    int row,left,right;
+};
+
+static bool roadCellFree(const RoadChunk &chunk,const int cellX,const int cellY)
+{
+    const int x=cellX*(int)cellScale;
+    const int y=cellY*(int)cellScale;
+    return roadTileFree(chunk,x,y) && roadTileFree(chunk,x+1,y)
+            && roadTileFree(chunk,x,y+1) && roadTileFree(chunk,x+1,y+1)
+            && roadCode(chunk,x,y)!=roadCodeStair;
+}
+
+static bool pathOnCell(const std::vector<unsigned char> &path,const int width,const int cellX,const int y)
+{
+    const int x=cellX*(int)cellScale;
+    return path.at(x+y*width)!=0 || path.at(x+1+y*width)!=0;
+}
+
+unsigned int LoadMapAll::addRoadLedges(Tiled::Map &worldMap,const unsigned int &chunkX,const unsigned int &chunkY,
+                                       const SettingsAll::SettingsExtra &setting,Tiled::Tile * const ledgeTile,
+                                       const std::vector<unsigned char> &path)
+{
+    static const unsigned int maxLedges=2;
+    static const int rowSpacing=4;
+    Tiled::TileLayer * const ledges=LoadMap::searchTileLayerByName(worldMap,"LedgesDown");
+    Tiled::TileLayer * const grass=LoadMap::searchTileLayerByName(worldMap,"Grass");
+    unsigned int * const map=roadData[chunkX+chunkY*setting.mapXCount];
+    RoadChunk chunk;
+    chunk.collisions=LoadMap::searchTileLayerByName(worldMap,"Collisions");
+    chunk.water=LoadMap::searchTileLayerByName(worldMap,"Water");
+    chunk.map=map;
+    chunk.width=(int)setting.mapWidth;
+    chunk.height=(int)setting.mapHeight;
+    chunk.originX=(int)chunkX*chunk.width;
+    chunk.originY=(int)chunkY*chunk.height;
+    const int cellWidth=chunk.width/(int)cellScale;
+    const int cellHeight=chunk.height/(int)cellScale;
+    //a whole walkable run the path crosses straight down: the ledge closes it but
+    //for the path itself, so the way back up is always there
+    std::vector<LedgeLine> lines;
+    int row=2;
+    while(row<cellHeight-2)
+    {
+        int cell=0;
+        while(cell<cellWidth)
+        {
+            const int left=cell;
+            int gap=0;
+            bool straight=true;
+            while(cell<cellWidth && roadCellFree(chunk,cell,row-1) && roadCellFree(chunk,cell,row)
+                  && roadCellFree(chunk,cell,row+1))
+            {
+                const int y=row*(int)cellScale;
+                if(pathOnCell(path,chunk.width,cell,y) || pathOnCell(path,chunk.width,cell,y+1))
+                {
+                    gap++;
+                    if(!pathOnCell(path,chunk.width,cell,y-1) || !pathOnCell(path,chunk.width,cell,y+2))
+                        straight=false;
+                }
+                cell++;
+            }
+            if(cell==left)
+                cell++;
+            else if(straight && gap>=1 && gap<=2 && cell-left-gap>=2)
+            {
+                LedgeLine line;
+                line.row=row;
+                line.left=left;
+                line.right=cell;
+                lines.push_back(line);
+            }
+        }
+        row++;
+    }
+    std::vector<int> usedRows;
+    while(!lines.empty() && usedRows.size()<maxLedges)
+    {
+        const unsigned int picked=customRand("ledge-pick")%lines.size();
+        const LedgeLine line=lines.at(picked);
+        lines.erase(lines.begin()+picked);
+        bool wanted=customRand("ledge-chance")/(float)customRandMax<setting.ledgechance;
+        unsigned int index=0;
+        while(index<usedRows.size())
+        {
+            if(abs(usedRows.at(index)-line.row)<rowSpacing)
+                wanted=false;
+            index++;
+        }
+        if(wanted)
+        {
+            const int y=line.row*(int)cellScale+1;
+            int cell=line.left;
+            while(cell<line.right)
+            {
+                if(!pathOnCell(path,chunk.width,cell,y))
+                {
+                    map[cell+line.row*cellWidth]|=roadCodeLedgeDown;
+                    int x=cell*(int)cellScale;
+                    while(x<(cell+1)*(int)cellScale)
+                    {
+                        ledges->setCell(chunk.originX+x,chunk.originY+y,Tiled::Cell(ledgeTile));
+                        grass->setCell(chunk.originX+x,chunk.originY+y,Tiled::Cell());
+                        markKeepClear(worldMap,chunk.originX+x,chunk.originY+y-1);
+                        markKeepClear(worldMap,chunk.originX+x,chunk.originY+y);
+                        markKeepClear(worldMap,chunk.originX+x,chunk.originY+y+1);
+                        x++;
+                    }
+                }
+                cell++;
+            }
+            usedRows.push_back(line.row);
+        }
+    }
+    return usedRows.size();
+}
+
+//a town cell nothing uses; around says it is only looked at as the neighbour of a
+//grove, where the forest frame outside the hole is as good as free ground
+static bool townCellFree(const RoadChunk &chunk,const Tiled::TileLayer * const walkable,
+                         const LoadMapAll::CityHole &hole,const int cellX,const int cellY,const bool around)
+{
+    const int x=cellX*(int)cellScale;
+    const int y=cellY*(int)cellScale;
+    if(x<0 || y<0 || x>=chunk.width || y>=chunk.height)
+        return around;
+    const unsigned int code=roadCode(chunk,x,y);
+    if(x<(int)hole.x || y<(int)hole.y || x+1>=(int)(hole.x+hole.width) || y+1>=(int)(hole.y+hole.height))
+        return around && code!=CITY_AVENUE_CODE;
+    if(code!=0 && code!=1)
+        return false;
+    int tile=0;
+    while(tile<4)
+    {
+        const int worldX=chunk.originX+x+tile%2;
+        const int worldY=chunk.originY+y+tile/2;
+        if(walkable->cellAt(worldX,worldY).tile()==NULL
+                || chunk.collisions->cellAt(worldX,worldY).tile()!=NULL
+                || chunk.water->cellAt(worldX,worldY).tile()!=NULL)
+            return false;
+        tile++;
+    }
+    return true;
+}
+
+void LoadMapAll::addCityGroves(Tiled::Map &worldMap,const SettingsAll::SettingsExtra &setting)
+{
+    static const int minSide=2,maxGroveWidth=6,maxGroveHeight=3;
+    const Tiled::TileLayer * const walkable=LoadMap::searchTileLayerByName(worldMap,"Walkable");
+    unsigned int groveCount=0;
+    unsigned int cityIndex=0;
+    while(cityIndex<cities.size())
+    {
+        const City &city=cities.at(cityIndex);
+        unsigned int * const map=roadData[city.x+city.y*setting.mapXCount];
+        if(map!=NULL)
+        {
+            seedChunk(setting.seed,city.x,city.y,ChunkPass_groves);
+            RoadChunk chunk;
+            chunk.collisions=LoadMap::searchTileLayerByName(worldMap,"Collisions");
+            chunk.water=LoadMap::searchTileLayerByName(worldMap,"Water");
+            chunk.map=map;
+            chunk.width=(int)setting.mapWidth;
+            chunk.height=(int)setting.mapHeight;
+            chunk.originX=(int)city.x*chunk.width;
+            chunk.originY=(int)city.y*chunk.height;
+            const CityHole hole=cityHole(city.type,setting.mapWidth,setting.mapHeight,setting);
+            const int cellWidth=chunk.width/(int)cellScale;
+            const int cellHeight=chunk.height/(int)cellScale;
+            int street=0;
+            while(street<chunk.width*chunk.height)
+            {
+                if(roadCode(chunk,street%chunk.width,street/chunk.width)==CITY_AVENUE_CODE)
+                    markKeepClear(worldMap,chunk.originX+street%chunk.width,chunk.originY+street/chunk.width);
+                street++;
+            }
+            int budget=-1;//cells, known once the free ground is counted
+            bool placed=true;
+            while(placed)
+            {
+                //a grove cell keeps one free cell all around: nothing is walled in
+                std::vector<unsigned char> eligible(cellWidth*cellHeight,0);
+                int freeCells=0;
+                int y=0;
+                while(y<cellHeight)
+                {
+                    int x=0;
+                    while(x<cellWidth)
+                    {
+                        if(townCellFree(chunk,walkable,hole,x,y,false))
+                        {
+                            freeCells++;
+                            bool clear=true;
+                            int around=0;
+                            while(around<9)
+                            {
+                                if(!townCellFree(chunk,walkable,hole,x+around%3-1,y+around/3-1,true))
+                                    clear=false;
+                                around++;
+                            }
+                            if(clear)
+                                eligible[x+y*cellWidth]=1;
+                        }
+                        x++;
+                    }
+                    y++;
+                }
+                if(budget<0)
+                    budget=freeCells*(int)setting.citySize[(unsigned int)city.type].grovePercent/100;
+                std::vector<CityHole> candidates;//cells, the biggest ones only
+                unsigned int bestArea=0;
+                y=0;
+                while(y<cellHeight)
+                {
+                    int x=0;
+                    while(x<cellWidth)
+                    {
+                        int height=minSide;
+                        while(height<=maxGroveHeight)
+                        {
+                            int width=minSide;
+                            while(width<=maxGroveWidth)
+                            {
+                                bool fits=(x+width<=cellWidth && y+height<=cellHeight && width*height<=budget);
+                                int cell=0;
+                                while(fits && cell<width*height)
+                                {
+                                    if(eligible.at(x+cell%width+(y+cell/width)*cellWidth)==0)
+                                        fits=false;
+                                    cell++;
+                                }
+                                if(fits && (unsigned int)(width*height)>=bestArea)
+                                {
+                                    if((unsigned int)(width*height)>bestArea)
+                                        candidates.clear();
+                                    bestArea=width*height;
+                                    CityHole grove;
+                                    grove.x=x;
+                                    grove.y=y;
+                                    grove.width=width;
+                                    grove.height=height;
+                                    candidates.push_back(grove);
+                                }
+                                width++;
+                            }
+                            height++;
+                        }
+                        x++;
+                    }
+                    y++;
+                }
+                placed=!candidates.empty();
+                if(placed)
+                {
+                    const CityHole grove=candidates.at(customRand("city-grove")%candidates.size());
+                    //given back to the vegetation pass: it plants the trees of this
+                    //terrain, on the same grid as the forest around the town
+                    unsigned int cell=0;
+                    while(cell<grove.width*grove.height)
+                    {
+                        const unsigned int cellX=grove.x+cell%grove.width;
+                        const unsigned int cellY=grove.y+cell/grove.width;
+                        map[cellX+cellY*cellWidth]=CITY_GROVE_CODE;
+                        unsigned int tile=0;
+                        while(tile<4)
+                        {
+                            const unsigned int worldX=chunk.originX+cellX*cellScale+tile%2;
+                            const unsigned int worldY=chunk.originY+cellY*cellScale+tile/2;
+                            const unsigned int bit=worldX+worldY*(unsigned int)worldMap.width();
+                            MapBrush::mapMask[bit/8]&=(uint8_t)~(1u<<(7-bit%8));
+                            markKeepClear(worldMap,worldX,worldY);
+                            tile++;
+                        }
+                        cell++;
+                    }
+                    budget-=(int)(grove.width*grove.height);
+                    groveCount++;
+                }
+            }
+        }
+        cityIndex++;
+    }
+    std::cout << "town groves: " << groveCount << " in " << cities.size() << " town(s)" << std::endl;
+}
+
+bool LoadMapAll::monsterFitsLevel(const uint16_t &monsterId,const uint8_t &level,const SettingsAll::SettingsExtra &setting)
+{
+    const std::map<uint16_t,std::pair<uint8_t,uint8_t> >::const_iterator range=setting.monsterLevels.find(monsterId);
+    if(range==setting.monsterLevels.cend())
+        return true;
+    return level>=range->second.first && level<=range->second.second;
+}
+
+static bool monsterIdGreater(const LoadMapAll::RoadMonster &a,const LoadMapAll::RoadMonster &b)
+{
+    return a.monsterId>b.monsterId;
+}
+
+std::string LoadMapAll::encounterXml(const std::string &tag,const std::vector<RoadMonster> &monsters,
+                                     const SettingsAll::SettingsExtra &setting)
+{
+    if(monsters.empty())
+        return std::string();
+    std::string xml="  <"+tag+">\n";
+    unsigned int index=0;
+    while(index<monsters.size())
+    {
+        const RoadMonster &monster=monsters.at(index);
+        xml+="    <monster id=\""+monsterRef(monster.monsterId,setting).toStdString()+"\"";
+        if(monster.minLevel==monster.maxLevel)
+            xml+=" level=\""+std::to_string(monster.minLevel)+"\"";
+        else
+            xml+=" minLevel=\""+std::to_string(monster.minLevel)+"\" maxLevel=\""+std::to_string(monster.maxLevel)+"\"";
+        xml+=" luck=\""+std::to_string(monster.luck)+"\"/>\n";
+        index++;
+    }
+    return xml+"  </"+tag+">\n";
+}
+
+std::string LoadMapAll::waterEncounterXml(const Tiled::Map &worldMap,const unsigned int &chunkX,const unsigned int &chunkY,
+                                          const uint8_t &level,const SettingsAll::SettingsExtra &setting)
+{
+    static const unsigned int speciesCount=3;
+    const Tiled::TileLayer * const water=LoadMap::searchTileLayerByName(worldMap,"Water");
+    bool haveWater=false;
+    unsigned int tile=0;
+    while(tile<setting.mapWidth*setting.mapHeight && !haveWater)
+    {
+        haveWater=water->cellAt(chunkX*setting.mapWidth+tile%setting.mapWidth,
+                                chunkY*setting.mapHeight+tile/setting.mapWidth).tile()!=NULL;
+        tile++;
+    }
+    if(!haveWater)
+        return std::string();
+    //height 0 is the water band: [wildMonsters] gives it its species like any terrain
+    std::vector<RoadMonster> pool;
+    unsigned int weightSum=0;
+    const std::map<unsigned int,std::vector<LoadMap::TerrainMonster> > &waterMonsters=LoadMap::terrainList[0][0].terrainMonsters;
+    std::map<unsigned int,std::vector<LoadMap::TerrainMonster> >::const_iterator group=waterMonsters.cbegin();
+    while(group!=waterMonsters.cend())
+    {
+        unsigned int index=0;
+        while(index<group->second.size())
+        {
+            if(monsterFitsLevel(group->second.at(index).monster,level,setting))
+            {
+                RoadMonster monster;
+                monster.monsterId=group->second.at(index).monster;
+                monster.minLevel=(level>4)?level-2:2;
+                monster.maxLevel=level+2;
+                monster.luck=group->first;
+                pool.push_back(monster);
+                weightSum+=group->first;
+            }
+            index++;
+        }
+        ++group;
+    }
+    if(pool.empty())
+    {
+        std::cerr << "[wildMonsters] has no species for the water at level " << (unsigned int)level << std::endl;
+        return std::string();
+    }
+    seedChunk(setting.seed,chunkX,chunkY,ChunkPass_waterEncounter);
+    std::vector<RoadMonster> picked;
+    unsigned int pickedWeight=0;
+    while(picked.size()<speciesCount && !pool.empty())
+    {
+        unsigned int draw=customRand("water-encounter-species")%weightSum;
+        unsigned int index=0;
+        while(draw>=pool.at(index).luck)
+        {
+            draw-=pool.at(index).luck;
+            index++;
+        }
+        weightSum-=pool.at(index).luck;
+        pickedWeight+=pool.at(index).luck;
+        picked.push_back(pool.at(index));
+        pool.erase(pool.begin()+index);
+    }
+    //the engine wants a total luck of 100: the rounding goes to the first one
+    unsigned int luckLeft=100;
+    unsigned int index=picked.size();
+    while(index>1)
+    {
+        index--;
+        picked[index].luck=(uint8_t)std::max(1u,100u*picked.at(index).luck/pickedWeight);
+        luckLeft-=picked.at(index).luck;
+    }
+    picked[0].luck=(uint8_t)luckLeft;
+    std::sort(picked.begin(),picked.end(),monsterIdGreater);
+    return encounterXml("water",picked,setting);
+}

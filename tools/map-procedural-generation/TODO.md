@@ -13,23 +13,9 @@ silent over a 50 map sample.
 
 ## 1. Code only (one recompile, uses art that is already drawn)
 
-### 1.1 Town decoration pass
-**Why:** a town chunk is 65% walkable ground and **88% of that ground is bare** -
-no decoration tile at all. That is what makes a town read as empty.
-
-**What to place**, with the templates that already exist (`template/tree-1.tmx`,
-`tree-2.tmx`, `tree-2b.tmx`, `tree-3.tmx`, `flowers.tmx`) and the `signTiles`
-already configured in `[city]`:
-* tree clusters on the free town ground, as RIGID rectangular blocks (root
-  CLAUDE.md rule), never on the avenue and never on a door front or a door path
-  — `MapBrush::mapMask` already protects those cells,
-* flower beds along the avenue edges and between the street-front lots,
-* a sign tile next to the heal / shop / gym entrance (today a sign only sits at
-  the town entrances),
-* one density knob in `[city]` (0 = nothing, so the current look stays reachable).
-
-**Where:** the city pass of `LoadMapRoad.cpp` (after the buildings are placed and
-the avenue is painted, before the vegetation pass).
+### 1.1 Sign next to the key buildings
+A sign tile next to the heal / shop / gym entrance (today a sign only sits at the
+town entrances). The trees and the flower beds of a town are done.
 
 ### 1.2 Road and townsfolk lines in the reviewed bank
 **Why:** the interiors take their text from `npc-slots.json` (173 buckets, 1384
@@ -87,7 +73,12 @@ No template exists for: benches, fences, lamp posts, wells, market stalls,
 statues, fountains. Drawn as a small tmx like `flowers.tmx`, the decoration pass
 of 1.1 can place them.
 
-### 2.3 Missing datapack assets referenced by the templates
+### 2.3 Small details
+* a SHELL (and a starfish...) for the beach: no sheet holds one. Drawn as a 1x1 tmx,
+  copy `template/on-walkable/beach-rope/` and change the tile, no code to write,
+* a tree for the mountain and the snow: their towns get no grove without it.
+
+### 2.4 Missing datapack assets referenced by the templates
 * `music/gym.opus` does not exist (the templates asked for it, the generator
   drops it): draw/record it or the gyms stay silent.
 * the numeric skins the templates named (`89`, `153`, `2`, `26`...) do not exist

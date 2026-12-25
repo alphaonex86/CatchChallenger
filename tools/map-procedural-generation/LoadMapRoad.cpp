@@ -187,9 +187,6 @@ void LoadMapAll::reassertCitySigns(Tiled::Map &worldMap)
     }
 }
 
-//scale-map codes for the city avenue: walkable (bit 0 set) so the entrance
-//pathing checks still pass, but not 1 so no building/bot lands on the path
-#define CITY_AVENUE_CODE 0x0B
 
 static void preloadTilesetOfTileRef(Tiled::Map &worldMap, const QString &tileRef);
 static bool worldHasTilesetNamed(Tiled::Map &worldMap, const QString &name);
@@ -650,34 +647,17 @@ bool LoadMapAll::writeCaveInterior(Tiled::Map &worldMap,
 
         //this floor's xml: cave encounters (deeper: +2 levels, luck rotated for
         //some species variation) + the trainers
-        std::string additionalXmlInfo;
-        if(!roadIndex.roadMonsters.empty())
+        std::vector<RoadMonster> caveMonsters=roadIndex.roadMonsters;
+        unsigned int caveMonsterIndex=0;
+        while(caveMonsterIndex<caveMonsters.size())
         {
-            additionalXmlInfo+="  <cave>\n";
-            const unsigned int monsterCount=roadIndex.roadMonsters.size();
-            unsigned int roadMonsterIndex=0;
-            while(roadMonsterIndex<monsterCount)
-            {
-                const RoadMonster &roadMonster=roadIndex.roadMonsters.at(roadMonsterIndex);
-                //deeper floors shift the luck between the species
-                const RoadMonster &luckSource=roadIndex.roadMonsters.at((roadMonsterIndex+level)%monsterCount);
-                unsigned int minLevel=roadMonster.minLevel+2*level;
-                unsigned int maxLevel=roadMonster.maxLevel+2*level;
-                if(minLevel>100)
-                    minLevel=100;
-                if(maxLevel>100)
-                    maxLevel=100;
-                additionalXmlInfo+="    <monster id=\""+monsterRef(roadMonster.monsterId,setting).toStdString()+"\"";
-                if(minLevel==maxLevel)
-                    additionalXmlInfo+=" level=\""+std::to_string(minLevel)+"\"";
-                else
-                    additionalXmlInfo+=" minLevel=\""+std::to_string(minLevel)+
-                            "\" maxLevel=\""+std::to_string(maxLevel)+"\"";
-                additionalXmlInfo+=" luck=\""+std::to_string(luckSource.luck)+"\"/>\n";
-                roadMonsterIndex++;
-            }
-            additionalXmlInfo+="  </cave>\n";
+            RoadMonster &caveMonster=caveMonsters[caveMonsterIndex];
+            caveMonster.minLevel=std::min(caveMonster.minLevel+2*level,100u);
+            caveMonster.maxLevel=std::min(caveMonster.maxLevel+2*level,100u);
+            caveMonster.luck=roadIndex.roadMonsters.at((caveMonsterIndex+level)%caveMonsters.size()).luck;
+            caveMonsterIndex++;
         }
+        std::string additionalXmlInfo=encounterXml("cave",caveMonsters,setting);
         additionalXmlInfo+=botXml.toStdString();
 
         std::string interiorFile=interiorPathBase;
@@ -1238,14 +1218,6 @@ void LoadMapAll::generateGymTilesets(const SettingsAll::SettingsExtra &setting)
         indexType++;
     }
 }
-
-struct LedgeMarker
-{
-    unsigned int x;
-    unsigned int y;
-    unsigned int length;
-    bool horizontal;
-};
 
 struct ZoneMarker
 {
@@ -1810,6 +1782,27 @@ std::vector<ZoneMarker*> placeZones(unsigned int* map, unsigned int w, unsigned 
                 if(zone->type==2 || zone->type==3)
                     zone->type=0;
             }
+        }
+
+        //tall grass ACROSS the way: always when the road has none, else by percent
+        if(!isCity)
+        {
+            bool haveGrass=false;
+            ZoneMarker *crossing=NULL;
+            unsigned int zoneIndex=0;
+            while(zoneIndex<zones.size())
+            {
+                ZoneMarker * const zone=zones.at(zoneIndex);
+                if(zone->type==3)
+                    haveGrass=true;
+                if(zone->type==1 && std::find(startingPoint.begin(),startingPoint.end(),zone)==startingPoint.end())
+                    if(crossing==NULL || zone->w*zone->h>crossing->w*crossing->h)
+                        crossing=zone;
+                zoneIndex++;
+            }
+            const bool wanted=(unsigned int)(customRand("road-grass-crossing")%100)<setting.roadGrassCrossingPercent;
+            if(crossing!=NULL && (wanted || !haveGrass))
+                crossing->type=3;
         }
 
         delete [] validated;
@@ -2545,7 +2538,8 @@ void LoadMapAll::generateRoadContent(Tiled::Map &worldMap, const SettingsAll::Se
                     const unsigned int vx0=scaleWidth/2-1, vx1=scaleWidth/2;
                     if(avenueGroundOk)
                     {
-                        if((zoneOrientation&(Orientation_left|Orientation_right))!=0)
+                        //ALWAYS a main street, reduced to the crossing when no road comes
+                        //from a side: the buildings are lined up along it
                         {
                             haveHorizontalBand=true;
                             unsigned int cx0=0, cx1=scaleWidth-1;
@@ -2949,6 +2943,8 @@ void LoadMapAll::generateRoadContent(Tiled::Map &worldMap, const SettingsAll::Se
                                 }
                             }
 
+                            if(!placed && (slotKind==BotKind_heal || slotKind==BotKind_shop))
+                                std::cerr << "ERROR: no room for the " << slotBaseName << " of " << city->name << std::endl;
                             if(!placed && i >= limit && slotKind == BotKind_heal){
                                 Tiled::ObjectGroup* moving = LoadMap::searchObjectGroupByName(worldMap, "Moving");
 
@@ -3449,9 +3445,6 @@ void LoadMapAll::addRoadContent(Tiled::Map &worldMap, const SettingsAll::Setting
 
     Tiled::TileLayer *colliLayer=LoadMap::searchTileLayerByName(worldMap,"Collisions");
     Tiled::TileLayer *walkLayer =LoadMap::searchTileLayerByName(worldMap,"Walkable");
-    Tiled::TileLayer *ldownLayer=LoadMap::searchTileLayerByName(worldMap,"LedgesDown");
-    Tiled::TileLayer *lleftLayer=LoadMap::searchTileLayerByName(worldMap,"LedgesLeft");
-    Tiled::TileLayer *lrighLayer=LoadMap::searchTileLayerByName(worldMap,"LedgesRight");
     Tiled::TileLayer *grassLayer=LoadMap::searchTileLayerByName(worldMap,"Grass");
     Tiled::TileLayer *waterLayer=LoadMap::searchTileLayerByName(worldMap,"Water");
     Tiled::TileLayer *onGrassLayer=LoadMap::searchTileLayerByName(worldMap,"OnGrass");
@@ -3481,30 +3474,9 @@ void LoadMapAll::addRoadContent(Tiled::Map &worldMap, const SettingsAll::Setting
 
     unsigned int* map;
 
-    Tiled::Cell bottomLedge;
-    bottomLedge.setTile(mainTileset->tileAt(setting.ledgebottom));
-    bottomLedge.setFlippedHorizontally(false);
-    bottomLedge.setFlippedVertically(false);
-    bottomLedge.setFlippedAntiDiagonally(false);
-
-    Tiled::Cell leftLedge;
-    leftLedge.setTile(mainTileset->tileAt(setting.ledgeleft));
-    leftLedge.setFlippedHorizontally(false);
-    leftLedge.setFlippedVertically(false);
-    leftLedge.setFlippedAntiDiagonally(false);
-
-    Tiled::Cell rightLedge;
-    rightLedge.setTile(mainTileset->tileAt(setting.ledgeright));
-    rightLedge.setFlippedHorizontally(false);
-    rightLedge.setFlippedVertically(false);
-    rightLedge.setFlippedAntiDiagonally(false);
-
-    Tiled::Cell topLedge; // Unused
-    topLedge.setTile(mainTileset->tileAt(setting.ledgebottom));
-    topLedge.setFlippedHorizontally(false);
-    topLedge.setFlippedVertically(true);
-    topLedge.setFlippedAntiDiagonally(false);
-
+    unsigned int ledgeCount=0;
+    unsigned int unjoinedPathCount=0;
+    const LoadMap::Terrain *pathTerrain=NULL;
     Tiled::Cell empty;
     empty.setTile(nullptr);
     empty.setFlippedHorizontally(false);
@@ -3530,6 +3502,19 @@ void LoadMapAll::addRoadContent(Tiled::Map &worldMap, const SettingsAll::Setting
                 terrains.push_back(&terrain);
             }
         }
+    }
+
+    if(!setting.roadPathTerrain.isEmpty())
+    {
+        unsigned int terrainIndex=0;
+        while(terrainIndex<terrains.size())
+        {
+            if(terrains.at(terrainIndex)->terrainName==setting.roadPathTerrain)
+                pathTerrain=terrains.at(terrainIndex);
+            terrainIndex++;
+        }
+        if(pathTerrain==NULL)
+            std::cerr << "[road] pathTerrain names no [terrain]: " << setting.roadPathTerrain.toStdString() << std::endl;
     }
 
     QStringList extratileset = setting.extratileset.split(";");
@@ -3735,43 +3720,9 @@ void LoadMapAll::addRoadContent(Tiled::Map &worldMap, const SettingsAll::Setting
                                     to_type_match|=128;
                             }
 
-                            if(to_type_match!=0)
-                            {
-                                unsigned int indexTile=0;
-
-                                if(to_type_match&2)
-                                {
-                                    if(to_type_match&8)
-                                        indexTile=0;
-                                    else if(to_type_match&16)
-                                        indexTile=2;
-                                    else
-                                        indexTile=1;
-                                }
-                                else if(to_type_match&64)
-                                {
-                                    if(to_type_match&8)
-                                        indexTile=6;
-                                    else if(to_type_match&16)
-                                        indexTile=4;
-                                    else
-                                        indexTile=5;
-                                }
-                                else if(to_type_match&8)
-                                    indexTile=7;
-                                else if(to_type_match&16)
-                                    indexTile=3;
-                                else if(to_type_match&128)
-                                    indexTile=8;
-                                else if(to_type_match&32)
-                                    indexTile=9;
-                                else if(to_type_match&1)
-                                    indexTile=11;
-                                else if(to_type_match&4)
-                                    indexTile=10;
-
+                            const int indexTile=borderTileIndex(to_type_match);
+                            if(indexTile>=0)
                                 mountainLayer->setCell(tx,ty,Tiled::Cell(mountainTiles.at(indexTile)));
-                            }
                         }
 
                         if(type == 0x1 || type==0x4) {
@@ -3998,162 +3949,15 @@ void LoadMapAll::addRoadContent(Tiled::Map &worldMap, const SettingsAll::Setting
                     }
                 }
 
-                // Ledges (a cave corridor gets none)
-                if(!isCity && !chunkIsCave && setting.doledge){
-                    unsigned int size = mapHeight * mapWidth / 4;
-                    std::vector<LedgeMarker> possibleLedge;
-
-                    // LedgeMarker
-                    int maxX = mapWidth/2-1;
-                    int maxY = mapHeight/2-1;
-
-                    for(int ty=1; ty < maxY; ty++){
-                        for(int tx=1; tx < maxX; tx++){
-                            unsigned int coord = tx + ty*(mapWidth/2);
-
-                            if((map[coord] & 0x1) == 0x1){
-                                int orientation = 0;
-                                int directions = 0;
-
-                                if((map[coord-1] & 0x1) == 0x1){
-                                    orientation |= Orientation_left;
-                                    directions ++;
-                                }
-                                if((map[coord+1] & 0x1) == 0x1){
-                                    orientation |= Orientation_right;
-                                    directions ++;
-                                }
-                                if((map[coord-mapWidth/2] & 0x1) == 0x1){
-                                    orientation |= Orientation_top;
-                                    directions ++;
-                                }
-                                if((map[coord+mapWidth/2] & 0x1) == 0x1){
-                                    orientation |= Orientation_bottom;
-                                    directions ++;
-                                }
-
-                                if(directions == 2){
-                                    if(orientation == (Orientation_left | Orientation_right)){
-                                        LedgeMarker m;
-                                        m.horizontal = true;
-                                        m.x = tx;
-                                        m.y = ty;
-                                        m.length = 1;
-                                        possibleLedge.push_back(m);
-                                    }else if(orientation == (Orientation_top | Orientation_bottom)){
-                                        LedgeMarker m;
-                                        m.horizontal = false;
-                                        m.x = tx;
-                                        m.y = ty;
-                                        m.length = 1;
-                                        possibleLedge.push_back(m);
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    while(!possibleLedge.empty()){
-                        int s = customRand("ledge-pick") % possibleLedge.size();
-
-                        LedgeMarker m = possibleLedge[s];
-
-                        possibleLedge[s] = possibleLedge[possibleLedge.size()-1];
-                        possibleLedge.pop_back();
-
-                        if(customRand("ledge-chance") / (float)customRandMax < setting.ledgechance){
-                            bool cancel = false;
-
-                            for(unsigned int i=0; i<m.length; i++){
-                                if(m.horizontal){
-                                    bool inverted = customRand("ledge-inverted")%2;
-                                    if(inverted){
-                                        map[m.x+(i+m.y)*mapWidth/2] |= 0x10;
-                                        if((map[m.x+(i+m.y)*mapWidth/2-1] & 0x20) == 0x20){
-                                            cancel = true;
-                                            break;
-                                        }
-                                        if((map[m.x+(i+m.y)*mapWidth/2+1] & 0x20) == 0x20){
-                                            cancel = true;
-                                            break;
-                                        }
-                                    }else{
-                                        map[i+m.x+(i+m.y)*mapWidth/2] |= 0x20;
-                                        if((map[m.x+(i+m.y)*mapWidth/2-1] & 0x10) == 0x10){
-                                            cancel = true;
-                                            break;
-                                        }
-                                        if((map[m.x+(i+m.y)*mapWidth/2+1] & 0x10) == 0x10){
-                                            cancel = true;
-                                            break;
-                                        }
-                                    }
-                                }else{
-                                    map[i+m.x+i+m.y*mapWidth/2] |= 0x80;
-                                }
-                            }
-
-                            if(cancel){
-                                if(m.horizontal){
-                                    for(unsigned int i=0; i<m.length; i++){
-                                        map[m.x+(i+m.y)*mapWidth/2] &= ~0xF0;
-                                    }
-                                }else{
-                                    for(unsigned int i=0; i<m.length; i++){
-                                        map[i+m.x+m.y*mapWidth/2] &= ~0xF0;
-                                    }
-                                }
-                            }else if(m.horizontal){
-                                if(!checkPathing(map, mapWidth/2, mapHeight/2, m.x-1, m.y, m.x+1, m.y)
-                                        || !checkPathing(map, mapWidth/2, mapHeight/2, m.x+1, m.y, m.x-1, m.y)){
-                                    for(unsigned int i=0; i<m.length; i++){
-                                        map[m.x+(i+m.y)*mapWidth/2] &= ~0xF0;
-                                    }
-                                }
-                            }else{
-                                if(!checkPathing(map, mapWidth/2, mapHeight/2, m.x, m.y-1, m.x, m.y+1)
-                                        || !checkPathing(map, mapWidth/2, mapHeight/2, m.x, m.y+1, m.x, m.y-1)){
-                                    for(unsigned int i=0; i<m.length; i++){
-                                        map[i+m.x+m.y*mapWidth/2] &= ~0xF0;
-                                    }
-                                }
-                            }
-
-                        }
-                    }
-
-                    // Apply ledge
-                    for(unsigned int i = 0; i<size; i++){
-                        unsigned int c = map[i] & 0xF0;
-                        switch (c) {
-                        case 0x10:
-                            lleftLayer->setCell((i*2)%mapWidth+x*mapWidth, y*mapHeight+(i*2)/mapWidth*2+1, leftLedge);
-                            grassLayer->setCell((i*2)%mapWidth+x*mapWidth, y*mapHeight+(i*2)/mapWidth*2+1, empty);
-                            lleftLayer->setCell((i*2)%mapWidth+x*mapWidth, y*mapHeight+(i*2)/mapWidth*2, leftLedge);
-                            grassLayer->setCell((i*2)%mapWidth+x*mapWidth, y*mapHeight+(i*2)/mapWidth*2, empty);
-                            break;
-                        case 0x20:
-                            lrighLayer->setCell((i*2)%mapWidth+x*mapWidth+1, y*mapHeight+(i*2)/mapWidth*2+1, rightLedge);
-                            grassLayer->setCell((i*2)%mapWidth+x*mapWidth+1, y*mapHeight+(i*2)/mapWidth*2+1, empty);
-                            lrighLayer->setCell((i*2)%mapWidth+x*mapWidth+1, y*mapHeight+(i*2)/mapWidth*2, rightLedge);
-                            grassLayer->setCell((i*2)%mapWidth+x*mapWidth+1, y*mapHeight+(i*2)/mapWidth*2, empty);
-                            break;
-                        case 0x40: // Unused
-                            ldownLayer->setCell((i*2)%mapWidth+x*mapWidth, y*mapHeight+(i*2)/mapWidth*2, topLedge);
-                            grassLayer->setCell((i*2)%mapWidth+x*mapWidth, y*mapHeight+(i*2)/mapWidth*2, empty);
-                            ldownLayer->setCell((i*2)%mapWidth+x*mapWidth+1, y*mapHeight+(i*2)/mapWidth*2, topLedge);
-                            grassLayer->setCell((i*2)%mapWidth+x*mapWidth+1, y*mapHeight+(i*2)/mapWidth*2, empty);
-                            break;
-                        case 0x80:
-                            ldownLayer->setCell((i*2)%mapWidth+x*mapWidth, y*mapHeight+(i*2)/mapWidth*2+1, bottomLedge);
-                            grassLayer->setCell((i*2)%mapWidth+x*mapWidth, y*mapHeight+(i*2)/mapWidth*2+1, empty);
-                            ldownLayer->setCell((i*2)%mapWidth+x*mapWidth+1, y*mapHeight+(i*2)/mapWidth*2+1, bottomLedge);
-                            grassLayer->setCell((i*2)%mapWidth+x*mapWidth+1, y*mapHeight+(i*2)/mapWidth*2+1, empty);
-                            break;
-                        default:
-                            break;
-                        }
-                    }
+                if(!isCity && !chunkIsCave)
+                {
+                    std::vector<unsigned char> path;
+                    if(!routeRoadPath(worldMap,x,y,setting,path))
+                        unjoinedPathCount++;
+                    if(pathTerrain!=NULL)
+                        paintRoadPath(worldMap,x,y,setting,*pathTerrain,path);
+                    if(setting.doledge)
+                        ledgeCount+=addRoadLedges(worldMap,x,y,setting,mainTileset->tileAt(setting.ledgebottom),path);
                 }
 
                 // Add bots (cave chunk: trainers go INSIDE the cave interior)
@@ -4305,43 +4109,9 @@ void LoadMapAll::addRoadContent(Tiled::Map &worldMap, const SettingsAll::Setting
                                     to_type_match|=128;
                             }
 
-                            if(to_type_match!=0)
-                            {
-                                unsigned int indexTile=0;
-
-                                if(to_type_match&2)
-                                {
-                                    if(to_type_match&8)
-                                        indexTile=0;
-                                    else if(to_type_match&16)
-                                        indexTile=2;
-                                    else
-                                        indexTile=1;
-                                }
-                                else if(to_type_match&64)
-                                {
-                                    if(to_type_match&8)
-                                        indexTile=6;
-                                    else if(to_type_match&16)
-                                        indexTile=4;
-                                    else
-                                        indexTile=5;
-                                }
-                                else if(to_type_match&8)
-                                    indexTile=7;
-                                else if(to_type_match&16)
-                                    indexTile=3;
-                                else if(to_type_match&128)
-                                    indexTile=8;
-                                else if(to_type_match&32)
-                                    indexTile=9;
-                                else if(to_type_match&1)
-                                    indexTile=11;
-                                else if(to_type_match&4)
-                                    indexTile=10;
-
+                            const int indexTile=borderTileIndex(to_type_match);
+                            if(indexTile>=0)
                                 mountainLayer->setCell(tx,ty,Tiled::Cell(mountainTiles.at(indexTile)));
-                            }
                         }
                     }
                 }
@@ -4350,6 +4120,10 @@ void LoadMapAll::addRoadContent(Tiled::Map &worldMap, const SettingsAll::Setting
         }
         y++;
     }
+    std::cout << "roads: " << ledgeCount << " ledge(s), " << unjoinedPathCount
+              << " chunk(s) whose path does not reach every border" << std::endl;
+    if(setting.doledge && ledgeCount==0)
+        std::cerr << "ERROR: [road] ledge\\doledge is on and no road got a ledge" << std::endl;
 }
 
 bool LoadMapAll::checkPathing(unsigned int *map, unsigned int width, unsigned int height, unsigned int sx, unsigned int sy, unsigned int dx, unsigned int dy)
@@ -4748,7 +4522,8 @@ void LoadMapAll::addTerrainDecorations(Tiled::Map &worldMap,const SettingsAll::S
         {
             Tiled::Layer * const layer=worldMap.layerAt(layerIndex);
             if(layer->isTileLayer()
-                    && (layer->name()=="Collisions" || layer->name()=="WalkBehind"))
+                    && (layer->name()=="Collisions" || layer->name()=="WalkBehind"
+                        || layer->name()=="OnGrass"))//the border tiles of a path
                 blockingLayers.push_back(static_cast<Tiled::TileLayer *>(layer));
             layerIndex++;
         }
@@ -4837,7 +4612,7 @@ void LoadMapAll::addTerrainDecorations(Tiled::Map &worldMap,const SettingsAll::S
                             allowedHere=chunkIsCity && vectorcontainsAtLeastOne(variant.use.cityTypes,citySizeName);
                         if(allowedHere)
                         {
-                            unsigned int wanted=templateUseCount(variant.use);
+                            unsigned int wanted=(templateUseCount(variant.use)*setting.decorationDetailPercent+50)/100;
                             const int width=(int)variant.mapTemplate.width;
                             const int height=(int)variant.mapTemplate.height;
                             //the stream of THIS decoration, not a shared one: a new
@@ -4889,6 +4664,8 @@ void LoadMapAll::addTerrainDecorations(Tiled::Map &worldMap,const SettingsAll::S
                                                 }
                                             }
                                             if(valid && objectCells.find(std::pair<unsigned int,unsigned int>(tileX,tileY))!=objectCells.cend())
+                                                valid=false;
+                                            if(valid && isKeptClear(worldMap,tileX,tileY))
                                                 valid=false;
                                             //never on a building the town placed
                                             unsigned int rectIndex=0;
@@ -5001,31 +4778,6 @@ void LoadMapAll::addCityTownsfolk(Tiled::Map &worldMap, const SettingsAll::Setti
             groupIndex++;
         }
     }
-    //decoration: scatter animated flower tufts on the open ground (OnGrass layer,
-    //non-collision) so a town is not a bare field.  tiles 320 (red) and 352
-    //(blue) of the animations sheet are 4-frame animated flowers (legacy
-    //"animation" property for the engine + standard Tiled <animation>).
-    Tiled::TileLayer* onGrass=LoadMap::searchTileLayerByName(worldMap,"OnGrass");
-    Tiled::Tileset* anim=LoadMap::searchTilesetByName(worldMap,"animations.tsx");
-    Tiled::Tile* flowerRed=(anim!=NULL) ? anim->tileAt(320) : NULL;
-    Tiled::Tile* flowerBlue=(anim!=NULL) ? anim->tileAt(352) : NULL;
-    //flowers only grow on walkable GRASS ground (never on pavement/sand/snow)
-    std::unordered_set<Tiled::Tile*> grassGroundTiles;
-    {
-        int height=0;
-        while(height<5)
-        {
-            int moisure=0;
-            while(moisure<6)
-            {
-                const LoadMap::Terrain &terrain=LoadMap::terrainList[height][moisure];
-                if(terrain.tile!=NULL && terrain.terrainName.compare(QString("grass"),Qt::CaseInsensitive)==0)
-                    grassGroundTiles.insert(terrain.tile);
-                moisure++;
-            }
-            height++;
-        }
-    }
     const int tw=worldMap.tileWidth(), th=worldMap.tileHeight();
     unsigned int ci=0;
     while(ci<cities.size())
@@ -5034,10 +4786,6 @@ void LoadMapAll::addCityTownsfolk(Tiled::Map &worldMap, const SettingsAll::Setti
         //own random stream for this city chunk (see seedChunk)
         seedChunk(setting.seed,city.x,city.y,ChunkPass_townsfolk);
         const int x0=(int)(city.x*mapWidth), y0=(int)(city.y*mapHeight);
-        //scale map of this chunk: used to keep flower tufts off the paved avenue
-        unsigned int *chunkMap=NULL;
-        if(mapPathDirection[city.x+city.y*setting.mapXCount]!=0)
-            chunkMap=roadData[city.x+city.y*setting.mapXCount];
         const int wanted=3+customRand("townsfolk-count")%3; //3..5 townsfolk per town
         int placed=0, tries=0;
         while(placed<wanted && tries<300)
@@ -5076,39 +4824,6 @@ void LoadMapAll::addCityTownsfolk(Tiled::Map &worldMap, const SettingsAll::Setti
             npc->setCell(cell);
             objGroup->addObject(npc);
             placed++;
-        }
-        //flower tufts: each town leans red or blue with a few of the other color
-        if(onGrass!=NULL && flowerRed!=NULL)
-        {
-            Tiled::Tile* mainFlower=flowerRed;
-            Tiled::Tile* otherFlower=flowerBlue;
-            if(flowerBlue!=NULL && customRand("flower-main-color")%2==0)
-            {
-                mainFlower=flowerBlue;
-                otherFlower=flowerRed;
-            }
-            const int fwant=10+customRand("flower-count")%14; //10..23 tufts
-            int fplaced=0, ftries=0;
-            while(fplaced<fwant && ftries<400)
-            {
-                ftries++;
-                const int tx=x0+2+customRand("flower-x")%((int)mapWidth-4);
-                const int ty=y0+2+customRand("flower-y")%((int)mapHeight-4);
-                if(tx<0 || ty<0 || tx>=worldMap.width() || ty>=worldMap.height())
-                    continue;
-                if(walk->cellAt(tx,ty).tile()==NULL || coll->cellAt(tx,ty).tile()!=NULL
-                        || onGrass->cellAt(tx,ty).tile()!=NULL)
-                    continue;
-                if(grassGroundTiles.find(walk->cellAt(tx,ty).tile())==grassGroundTiles.cend())
-                    continue;
-                if(chunkMap!=NULL && chunkMap[((tx-x0)/2)+((ty-y0)/2)*((int)mapWidth/2)]==CITY_AVENUE_CODE)
-                    continue;
-                Tiled::Tile* flower=mainFlower;
-                if(otherFlower!=NULL && customRand("flower-other-color")%4==0)
-                    flower=otherFlower;
-                onGrass->setCell(tx,ty,Tiled::Cell(flower));
-                fplaced++;
-            }
         }
         ci++;
     }

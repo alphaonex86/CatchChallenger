@@ -8,6 +8,7 @@
 #include <libtiled/mapobject.h>
 #include "../../general/base/cpp11addition.hpp"
 #include "../map-procedural-generation-terrain/MapBrush.h"
+#include "../map-procedural-generation-terrain/LoadMap.h"
 #include "../map-procedural-generation-terrain/znoise/headers/Simplex.hpp"
 
 #include "SettingsAll.h"
@@ -19,6 +20,11 @@
 #include <vector>
 #include <string>
 #include <cstdint>
+
+//LoadMapAll::roadData codes of a town: the avenue is walkable (bit 0 set) so the
+//entrance pathing checks still pass, but not 1 so no building/bot lands on it
+#define CITY_AVENUE_CODE 0x0B
+#define CITY_GROVE_CODE 0x06
 
 class TerrainFlattener;
 
@@ -357,6 +363,33 @@ public:
                               const std::string &gymTypeName, const std::vector<std::string> &gymTypeMonsters);
     //lowercase monster name when configured ([wildMonsters] <id>\name), else the id
     static QString monsterRef(const uint16_t &monsterId, const SettingsAll::SettingsExtra &setting);
+    //=== LoadMapLayout.cpp ===
+    //index in a 12-tile border list (8 sides then 4 inner corners) from the
+    //neighbours that are OUTSIDE the zone (1,2,4 / 8,16 / 32,64,128); -1 = none
+    static int borderTileIndex(const unsigned int &outside);
+    //world cells nothing may be put on later (road path, ledges, groves)
+    static std::vector<bool> keepClear;
+    static void markKeepClear(const Tiled::Map &worldMap,const unsigned int &x,const unsigned int &y);
+    static bool isKeptClear(const Tiled::Map &worldMap,const unsigned int &x,const unsigned int &y);
+    //the 2-tile wide way joining the borders of a road chunk; false when a border is not reached
+    static bool routeRoadPath(const Tiled::Map &worldMap,const unsigned int &chunkX,const unsigned int &chunkY,
+                              const SettingsAll::SettingsExtra &setting,std::vector<unsigned char> &path);
+    static void paintRoadPath(Tiled::Map &worldMap,const unsigned int &chunkX,const unsigned int &chunkY,
+                              const SettingsAll::SettingsExtra &setting,const LoadMap::Terrain &terrain,
+                              const std::vector<unsigned char> &path);
+    //one-way lines across the road, open only where the path goes; returns how many
+    static unsigned int addRoadLedges(Tiled::Map &worldMap,const unsigned int &chunkX,const unsigned int &chunkY,
+                                      const SettingsAll::SettingsExtra &setting,Tiled::Tile * const ledgeTile,
+                                      const std::vector<unsigned char> &path);
+    //give rigid blocks of the free town ground back to the vegetation pass
+    static void addCityGroves(Tiled::Map &worldMap,const SettingsAll::SettingsExtra &setting);
+    static bool monsterFitsLevel(const uint16_t &monsterId,const uint8_t &level,const SettingsAll::SettingsExtra &setting);
+    static std::string encounterXml(const std::string &tag,const std::vector<RoadMonster> &monsters,
+                                    const SettingsAll::SettingsExtra &setting);
+    //the <water> block of a chunk holding water, empty otherwise
+    static std::string waterEncounterXml(const Tiled::Map &worldMap,const unsigned int &chunkX,const unsigned int &chunkY,
+                                         const uint8_t &level,const SettingsAll::SettingsExtra &setting);
+
     static bool isCaveChunk(const unsigned int &x, const unsigned int &y);
     //interior map base name of a cave chunk, e.g. "2-cave" (same folder as the chunk)
     static std::string caveInteriorBaseName(const unsigned int &x, const unsigned int &y);
@@ -444,7 +477,9 @@ public:
         ChunkPass_chunkBots=5,//emitRoadBotsForChunk
         ChunkPass_decoration=6,//addTerrainDecorations
         ChunkPass_sea=7,//addSeaContent: the islets of a lane
-        ChunkPass_seaContent=8//addSeaContent: sea decorations, their bot, swimmers
+        ChunkPass_seaContent=8,//addSeaContent: sea decorations, their bot, swimmers
+        ChunkPass_groves=9,//addCityGroves
+        ChunkPass_waterEncounter=10//waterEncounterXml
     };
     static void seedChunk(const unsigned int &seed, const unsigned int &chunkX, const unsigned int &chunkY,
                           const ChunkPass &pass);

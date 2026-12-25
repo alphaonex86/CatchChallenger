@@ -108,10 +108,6 @@ void SettingsAll::putDefaultSettings(QSettings &settings)
     settings.beginGroup("ledge");
     if(!settings.contains("doledge"))
         settings.setValue("doledge",true);
-    if(!settings.contains("ledgeleft"))
-        settings.setValue("ledgeleft",808);
-    if(!settings.contains("ledgeright"))
-        settings.setValue("ledgeright",810);
     if(!settings.contains("ledgebottom"))
         settings.setValue("ledgebottom",740);
     if(!settings.contains("ledgechance"))
@@ -323,6 +319,9 @@ void SettingsAll::populateSettings(QSettings &settings, SettingsAll::SettingsExt
                 citySize.densityPercent=sizeDensityPercent[sizeIndex];
             }
             citySize.minBuilding=settings.value("minBuilding",sizeMinBuilding[sizeIndex]).toUInt();
+            citySize.grovePercent=settings.value("grovePercent",35).toUInt();
+            if(citySize.grovePercent>100)
+                citySize.grovePercent=100;
             settings.endGroup();
             sizeIndex++;
         }
@@ -361,8 +360,6 @@ void SettingsAll::populateSettings(QSettings &settings, SettingsAll::SettingsExt
     settings.endGroup();
     settings.beginGroup("ledge");
     config.doledge=settings.value("doledge").toBool();
-    config.ledgeleft=settings.value("ledgeleft").toUInt();
-    config.ledgeright=settings.value("ledgeright").toUInt();
     config.ledgebottom=settings.value("ledgebottom").toUInt();
     config.ledgechance=settings.value("ledgechance").toFloat();
     settings.endGroup();
@@ -390,6 +387,8 @@ void SettingsAll::populateSettings(QSettings &settings, SettingsAll::SettingsExt
     config.roadExtraSpacePercentMin=settings.value("extraSpacePercentMin",8).toUInt();
     config.roadExtraSpacePercentMax=settings.value("extraSpacePercentMax",65).toUInt();
     config.roadExtraSpacePercentVariance=settings.value("extraSpacePercentVariance",100).toUInt();
+    config.roadPathTerrain=settings.value("pathTerrain","sand2").toString();
+    config.roadGrassCrossingPercent=settings.value("grassCrossingPercent",50).toUInt();
     if(config.roadExtraSpacePercentMin>100)
         config.roadExtraSpacePercentMin=100;
     if(config.roadExtraSpacePercentMax>100)
@@ -403,6 +402,10 @@ void SettingsAll::populateSettings(QSettings &settings, SettingsAll::SettingsExt
     }
     if(config.roadExtraSpacePercentVariance>100)
         config.roadExtraSpacePercentVariance=100;
+    settings.endGroup();
+
+    settings.beginGroup("decoration");
+    config.decorationDetailPercent=settings.value("detailPercent",100).toUInt();
     settings.endGroup();
 
     settings.beginGroup("building");
@@ -629,6 +632,10 @@ void SettingsAll::populateSettings(QSettings &settings, SettingsAll::SettingsExt
                     if(!monsterName.empty())
                         config.monsterNames[monsterId]=monsterName;
                 }
+                if(settings.contains("minLevel") || settings.contains("maxLevel"))
+                    config.monsterLevels[monsterId]=std::pair<uint8_t,uint8_t>(
+                                (uint8_t)qBound(0,settings.value("minLevel",0).toInt(),255),
+                                (uint8_t)qBound(0,settings.value("maxLevel",255).toInt(),255));
                 if(settings.contains("heightmoisurelist"))
                 {
                     QStringList heightmoisurelist=settings.value("heightmoisurelist").toString().split(";");

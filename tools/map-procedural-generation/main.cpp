@@ -346,6 +346,8 @@ int main(int argc, char *argv[])
                 t.start();
                 LoadMapAll::addRoadContent(tiledMap, config);
                 qDebug("add road content took %lld ms", t.elapsed());
+                //before the sea: what it masks around a quay has to stay masked
+                LoadMapAll::addCityGroves(tiledMap,config);
                 //THE SEA, on the whole world at once: the beach the player may
                 //swim in, the lanes of the routes, the harbours, the rock that
                 //closes the open sea, the boats and what lives on the water. It
@@ -579,7 +581,7 @@ int main(int argc, char *argv[])
                                  file,
                                  newRecuesPoints,
                                  "city",cityLowerCaseName,city.name,
-                                 cityBotXml
+                                 LoadMapAll::waterEncounterXml(tiledMap,x,y,city.level,config)+cityBotXml
                                  ))
                 {
                     std::cerr << "Unable to write " << file << "" << std::endl;
@@ -694,25 +696,9 @@ int main(int argc, char *argv[])
                         //a cave chunk overworld is natural terrain: no tall grass,
                         //no encounters, no trainers — all of that lives in the
                         //separate -cave interior map
-                        if(!roadIndex.roadMonsters.empty() && !roadIndex.isCave)
-                        {
-                            additionalXmlInfo+="  <grass>\n";
-                            unsigned int roadMonsterIndex=0;
-                            while(roadMonsterIndex<roadIndex.roadMonsters.size())
-                            {
-                                const LoadMapAll::RoadMonster &roadMonster=roadIndex.roadMonsters.at(roadMonsterIndex);
-                                //monster by lowercase NAME when known; min==max collapses to level=
-                                additionalXmlInfo+="    <monster id=\""+LoadMapAll::monsterRef(roadMonster.monsterId,config).toStdString()+"\"";
-                                if(roadMonster.minLevel==roadMonster.maxLevel)
-                                    additionalXmlInfo+=" level=\""+std::to_string(roadMonster.minLevel)+"\"";
-                                else
-                                    additionalXmlInfo+=" minLevel=\""+std::to_string(roadMonster.minLevel)+
-                                            "\" maxLevel=\""+std::to_string(roadMonster.maxLevel)+"\"";
-                                additionalXmlInfo+=" luck=\""+std::to_string(roadMonster.luck)+"\"/>\n";
-                                roadMonsterIndex++;
-                            }
-                            additionalXmlInfo+="  </grass>\n";
-                        }
+                        if(!roadIndex.isCave && !roadIndex.isWater)
+                            additionalXmlInfo+=LoadMapAll::encounterXml("grass",roadIndex.roadMonsters,config);
+                        additionalXmlInfo+=LoadMapAll::waterEncounterXml(tiledMap,x,y,roadIndex.level,config);
                         //inline trainer <bot> defs for this chunk (renumbers the
                         //chunk's world bot objects to local ids) — the engine reads
                         //bots only from the map's own .xml.

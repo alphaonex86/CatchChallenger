@@ -104,8 +104,6 @@ public:
         unsigned int levelmapmin;
         unsigned int levelmapmax;
         bool doledge;
-        unsigned int ledgeleft;
-        unsigned int ledgeright;
         unsigned int ledgebottom;
         float ledgechance;
         QString grass;
@@ -122,6 +120,12 @@ public:
         unsigned int roadExtraSpacePercentMin;
         unsigned int roadExtraSpacePercentMax;
         unsigned int roadExtraSpacePercentVariance;
+        //[terrain] name the road path is drawn with, empty = no path
+        QString roadPathTerrain;
+        //percent of the road chunks where tall grass lies across the way
+        unsigned int roadGrassCrossingPercent;
+        //[decoration] scales how many copies of every template/on-*/ are placed
+        unsigned int decorationDetailPercent;
         unsigned int regionTry;
         unsigned int walkwayTry;
         unsigned int roadRetry;
@@ -174,6 +178,8 @@ public:
             //market (they are always placed first). Best effort: densityPercent and
             //the free ground still decide.
             unsigned int minBuilding;
+            //share of the free town ground turned into blocks of trees
+            unsigned int grovePercent;
         };
         CitySize citySize[3];
         //[city] flatten*: the height/moisure noise under a town is forced to its
@@ -229,6 +235,8 @@ public:
         //[wildMonsters] <id>\name=: monster display name; generated xml then uses
         //the lowercase name instead of the numeric id (engine resolves both)
         std::map<uint16_t,std::string> monsterNames;
+        //[wildMonsters] <id>\minLevel / maxLevel: met only on maps of that level
+        std::map<uint16_t,std::pair<uint8_t,uint8_t> > monsterLevels;
     };
 
     static void putDefaultSettings(QSettings &settings);

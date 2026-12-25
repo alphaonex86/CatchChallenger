@@ -3906,15 +3906,31 @@ void LoadMapAll::addCity(Tiled::Map &worldMap, const Grid &grid, const std::vect
             const VoronioForTiledMapTmx::PolygonZone &centerZone=
                     VoronioForTiledMapTmx::voronoiMap.zones.at(
                         VoronioForTiledMapTmx::voronoiMap.tileToPolygonZoneIndex[centerX+centerY*worldMap.width()].index);
-            const unsigned int height=centerZone.height;
+            //a land road by a pond takes the species of the shore, not of the water
+            const unsigned int height=(centerZone.height==0 && !roadIndex.isWater)?1:centerZone.height;
             //moisure is 1-6, terrainList is indexed 0-5 like everywhere else
             const unsigned int moisureIndex=centerZone.moisure-1;
+            //the species of that terrain met at this level
+            std::map<unsigned int,std::vector<LoadMap::TerrainMonster> > levelMonsters;
+            for(const auto& z:LoadMap::terrainList[height][moisureIndex].terrainMonsters)
+            {
+                unsigned int monsterIndex=0;
+                while(monsterIndex<z.second.size())
+                {
+                    if(monsterFitsLevel(z.second.at(monsterIndex).monster,roadIndex.level,setting))
+                        levelMonsters[z.first].push_back(z.second.at(monsterIndex));
+                    monsterIndex++;
+                }
+            }
+            if(levelMonsters.empty())
+                std::cerr << "[wildMonsters] has no species for the terrain " << (height+1) << "," << (moisureIndex+1)
+                          << " at level " << (unsigned int)roadIndex.level << std::endl;
             //take the monster list and clean it
             std::map<unsigned int,std::vector<LoadMap::TerrainMonster> > terrainMonsterMap;
             std::map<unsigned int,std::vector<LoadMap::TerrainMonster> > terrainMonsterMapBack;
             //keep the higthest number with the percent at more than 30%
             unsigned int hightestLuck=0;
-            for(const auto& z:LoadMap::terrainList[height][moisureIndex].terrainMonsters)
+            for(const auto& z:levelMonsters)
             {
                 const unsigned int luckWeight=z.first;
                 if(hightestLuck<luckWeight)
@@ -3940,7 +3956,7 @@ void LoadMapAll::addCity(Tiled::Map &worldMap, const Grid &grid, const std::vect
                 }
             }
             //drop if current spawn rate on populated map is > rate
-            for(const auto& z:LoadMap::terrainList[height][moisureIndex].terrainMonsters)
+            for(const auto& z:levelMonsters)
             {
                 const unsigned int luckWeight=z.first;
                 std::vector<LoadMap::TerrainMonster> monsters=z.second;
