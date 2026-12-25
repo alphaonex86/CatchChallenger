@@ -237,27 +237,15 @@ bool MapControllerMP::insert_player_final(const SIMPLIFIED_PLAYER_ID_FOR_MAP &si
                 return true;
             }
         }
-        /// \todo do a player cache here
         //the player skin
         if(player.skinId<skinFolderList.size())
         {
-            QImage image(QString::fromStdString(datapackPath+DATAPACK_BASE_PATH_SKIN+skinFolderList.at(player.skinId)+"/trainer.png"));
-            if(!image.isNull())
-            {
-                otherPlayer.playerMapObject = new Tiled::MapObject();
-                otherPlayer.playerMapObject->setName("Other player");
-                otherPlayer.playerTileset=Tiled::Tileset::create(QString::fromStdString(skinFolderList.at(player.skinId)),16,24);
-                MapItem::validTilesets_.emplace(otherPlayer.playerTileset.data(), otherPlayer.playerTileset);  // see MapObjectItem.cpp cellTilesetIsValid
-                if(!otherPlayer.playerTileset->loadFromImage(image,QString::fromStdString(datapackPath+
-                     DATAPACK_BASE_PATH_SKIN+skinFolderList.at(player.skinId)+"/trainer.png")))
-                    abort();
-            }
-            else
-            {
-                qDebug() << "Unable to load the player tilset: "+QString::fromStdString(datapackPath+DATAPACK_BASE_PATH_SKIN+
-                                                   skinFolderList.at(player.skinId)+"/trainer.png");
+            otherPlayer.lastTileset.clear();
+            otherPlayer.playerTileset=otherPlayerTileset(player.skinId,std::string());
+            if(!otherPlayer.playerTileset)
                 return true;
-            }
+            otherPlayer.playerMapObject = new Tiled::MapObject();
+            otherPlayer.playerMapObject->setName("Other player");
         }
         else
         {
@@ -389,8 +377,6 @@ bool MapControllerMP::insert_player_final(const SIMPLIFIED_PLAYER_ID_FOR_MAP &si
                 //improve performance): silently drop the insert. Unregister
                 //the tilesets registered above so MapItem::validTilesets_
                 //don't keep stale entries alive forever
-                if(otherPlayer.playerTileset)
-                    MapItem::validTilesets_.erase(otherPlayer.playerTileset.data());
                 if(otherPlayer.labelTileset)
                     MapItem::validTilesets_.erase(otherPlayer.labelTileset.data());
                 delete otherPlayer.playerMapObject;
@@ -894,8 +880,7 @@ bool MapControllerMP::remove_player_final(const SIMPLIFIED_PLAYER_ID_FOR_MAP &id
     // changes — direction toggle not found" ([cpu] minimize-mode
     // turns over OtherPlayer entries faster than [network] mode, so
     // this race is much easier to hit there).
-    if(otherPlayer.playerTileset)
-        MapItem::validTilesets_.erase(otherPlayer.playerTileset.data());
+    //not playerTileset: shared by all the players with this skin, see otherPlayerTileset()
     if(otherPlayer.labelTileset)
         MapItem::validTilesets_.erase(otherPlayer.labelTileset.data());
     if(otherPlayer.monsterTileset)

@@ -163,7 +163,6 @@ target_compile_definitions(catchchallenger800x600 PRIVATE
     CATCHCHALLENGER_MULTI
     CATCHCHALLENGER_DB_SQLITE
     CATCHCHALLENGER_VERSION_ULTIMATE
-    PROTOCOLPARSINGDEBUG
 )
 if(CATCHCHALLENGER_BUILD_QTCPU800X600_SINGLEPLAYER)
     target_compile_definitions(catchchallenger800x600 PRIVATE CATCHCHALLENGER_SOLO)
@@ -198,6 +197,10 @@ if(CATCHCHALLENGER_BUILD_QTCPU800X600_SINGLEPLAYER)
         catchchallenger_qfakesocket
         Qt6::Sql
     )
+    if(CATCHCHALLENGER_BOTS)
+        include(${CC_REPO_ROOT}/client/libqtcatchchallenger/solobots.cmake)
+        target_link_libraries(catchchallenger800x600 PRIVATE catchchallenger_solobots)
+    endif()
 endif()
 
 # Linker driver: use the test-link-verified accelerator that

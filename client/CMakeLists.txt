@@ -343,6 +343,10 @@ if(CATCHCHALLENGER_BUILD_QTOPENGL_SINGLEPLAYER)
         catchchallenger_qfakesocket
         Qt6::Sql
     )
+    if(CATCHCHALLENGER_BOTS)
+        include(${CC_REPO_ROOT}/client/libqtcatchchallenger/solobots.cmake)
+        target_link_libraries(catchchallenger PRIVATE catchchallenger_solobots)
+    endif()
 endif()
 
 # Linker driver: use the test-link-verified accelerator that

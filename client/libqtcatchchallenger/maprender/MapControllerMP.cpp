@@ -46,6 +46,7 @@ MapControllerMP::MapControllerMP(const bool &centerOnPlayer, const bool &debugTa
     clickMoveDisabled=false;
     chatHelloSent=false;
     remoteActionInProgress=false;
+    remoteFps=0;
     remoteDialogText.clear();
     dialogKeysActive=false;
 
@@ -175,6 +176,7 @@ void MapControllerMP::resetAll()
     }
     otherPlayerList.clear();
     otherPlayerListByTimer.clear();
+    otherPlayerTilesetCache.clear();
     mapUsedByOtherPlayer.clear();
 
     mHaveTheDatapack=false;
@@ -944,59 +946,57 @@ void MapControllerMP::finalOtherPlayerStep(OtherPlayer &otherPlayer)
                 const CatchChallenger::MonstersCollisionTemp &monstersCollisionTemp=
                         CatchChallenger::CommonDatapack::commonDatapack.get_monstersCollisionTemp().at(newIndex);
                 //change tile if needed (water to walk transition)
-                if(monstersCollisionTemp.tile!=otherPlayer.lastTileset)
-                {
-                    otherPlayer.lastTileset=monstersCollisionTemp.tile;
-                    if(playerTilesetCache.find(otherPlayer.lastTileset)!=playerTilesetCache.cend())
-                        otherPlayer.playerTileset=playerTilesetCache.at(otherPlayer.lastTileset);
-                    else
-                    {
-                        if(otherPlayer.lastTileset.empty())
-                            otherPlayer.playerTileset=playerTilesetCache[defaultTileset];
-                        else
-                        {
-                            const std::string &playerSkinPath=datapackPath+DATAPACK_BASE_PATH_SKIN+skinFolderList.at(otherPlayer.informations.skinId);
-                            const std::string &imagePath=playerSkinPath+"/"+otherPlayer.lastTileset+".png";
-                            QImage image(QString::fromStdString(imagePath));
-                            if(!image.isNull())
-                            {
-                                // Erase OLD tileset before reassign — see comment in updateOtherPlayerMonsterTile above.
-                                if(otherPlayer.playerTileset)
-                                    MapItem::validTilesets_.erase(otherPlayer.playerTileset.data());
-                                otherPlayer.playerTileset=Tiled::Tileset::create(QString::fromStdString(lastTileset),16,24);
-                                MapItem::validTilesets_.emplace(otherPlayer.playerTileset.data(), otherPlayer.playerTileset);  // see MapObjectItem.cpp cellTilesetIsValid
-                                otherPlayer.playerTileset->loadFromImage(image,QString::fromStdString(imagePath));
-                            }
-                            else
-                            {
-                                qDebug() << "Unable to load the player tilset: "+QString::fromStdString(imagePath);
-                                otherPlayer.playerTileset=playerTilesetCache[defaultTileset];
-                            }
-                        }
-                        playerTilesetCache[lastTileset]=otherPlayer.playerTileset;
-                    }
-                    {
-                        Tiled::Cell cell=otherPlayer.playerMapObject->cell();
-                        int tileId=cell.tile()->id();
-                        cell.setTile(otherPlayer.playerTileset->tileAt(tileId));
-                        otherPlayer.playerMapObject->setCell(cell);
-                    }
-                }
+                setOtherPlayerTile(otherPlayer,monstersCollisionTemp.tile);
                 break;
             }
             index++;
         }
         if(index==monstersCollisionValue.walkOn.size())
-        {
-            lastTileset=defaultTileset;
-            otherPlayer.playerTileset=playerTilesetCache[defaultTileset];
-            {
-                Tiled::Cell cell=otherPlayer.playerMapObject->cell();
-                int tileId=cell.tile()->id();
-                cell.setTile(otherPlayer.playerTileset->tileAt(tileId));
-                otherPlayer.playerMapObject->setCell(cell);
-            }
-        }
+            setOtherPlayerTile(otherPlayer,std::string());
+    }
+}
+
+Tiled::SharedTileset MapControllerMP::otherPlayerTileset(const uint8_t &skinId,const std::string &tile)
+{
+    const std::string skinPath=datapackPath+DATAPACK_BASE_PATH_SKIN+skinFolderList.at(skinId)+"/";
+    const std::string imagePath=skinPath+(tile.empty()?defaultTileset:tile)+".png";
+    if(otherPlayerTilesetCache.find(imagePath)!=otherPlayerTilesetCache.cend())
+        return otherPlayerTilesetCache.at(imagePath);
+    Tiled::SharedTileset tileset;
+    const QImage image(QString::fromStdString(imagePath));
+    if(!image.isNull())
+    {
+        tileset=Tiled::Tileset::create(QString::fromStdString(skinFolderList.at(skinId)),16,24);
+        if(tileset->loadFromImage(image,QString::fromStdString(imagePath)))
+            MapItem::validTilesets_.emplace(tileset.data(),tileset);  // see MapObjectItem.cpp cellTilesetIsValid
+        else
+            tileset=Tiled::SharedTileset();
+    }
+    if(!tileset)
+    {
+        std::cerr << "Unable to load the player tileset: " << imagePath << std::endl;
+        if(!tile.empty())
+            tileset=otherPlayerTileset(skinId,std::string());
+    }
+    otherPlayerTilesetCache[imagePath]=tileset;
+    return tileset;
+}
+
+void MapControllerMP::setOtherPlayerTile(OtherPlayer &otherPlayer,const std::string &tile)
+{
+    if(tile==otherPlayer.lastTileset)
+        return;
+    otherPlayer.lastTileset=tile;
+    const Tiled::SharedTileset tileset=otherPlayerTileset(otherPlayer.informations.skinId,tile);
+    if(!tileset)
+        return;
+    otherPlayer.playerTileset=tileset;
+    Tiled::Cell cell=otherPlayer.playerMapObject->cell();
+    const Tiled::Tile * const oldTile=cell.tile();
+    if(oldTile!=nullptr)
+    {
+        cell.setTile(tileset->tileAt(oldTile->id()));
+        otherPlayer.playerMapObject->setCell(cell);
     }
 }
 
@@ -1676,6 +1676,13 @@ void MapControllerMP::remoteActionExecute(const QString &line)
                          .arg(static_cast<int>(p.second))
                          .arg(static_cast<int>(getDirection())));
     }
+    else if(verb==QStringLiteral("GETFPS"))
+        emit remoteReply(QStringLiteral("FPS %1").arg(remoteFps));
+    else if(verb==QStringLiteral("OPENTOLAN"))
+    {
+        emit remoteOpenToLanRequested();
+        emit remoteReply(QStringLiteral("OK OPENTOLAN"));
+    }
     else if(verb==QStringLiteral("GETDIALOG"))
     {
         //empty when no in-game dialog box is open; the client UI pushes the text
@@ -1853,7 +1860,7 @@ void MapControllerMP::remoteActionExecute(const QString &line)
     {
         bool ok=false;
         const uint pos=parts.at(1).toUInt(&ok);
-        if(!ok) emit remoteReply(QStringLiteral("ERROR bad FIGHTCHANGEMONSTER arg"));
+        if(!ok || pos>255) emit remoteReply(QStringLiteral("ERROR bad FIGHTCHANGEMONSTER arg"));
         else if(client==nullptr) emit remoteReply(QStringLiteral("ERROR not connected"));
         else { client->changeOfMonsterInFightByPosition(static_cast<uint8_t>(pos)); emit remoteReply(QStringLiteral("OK FIGHTCHANGEMONSTER %1").arg(pos)); }
     }
@@ -1868,7 +1875,7 @@ void MapControllerMP::remoteActionExecute(const QString &line)
             //use the item on a specific team monster (capture ball, potion, ...)
             bool ok2=false;
             const uint pos=parts.at(2).toUInt(&ok2);
-            if(!ok2) emit remoteReply(QStringLiteral("ERROR bad FIGHTITEM monster arg"));
+            if(!ok2 || pos>255) emit remoteReply(QStringLiteral("ERROR bad FIGHTITEM monster arg"));
             else { client->useObjectOnMonsterByPosition(static_cast<CATCHCHALLENGER_TYPE_ITEM>(item),static_cast<uint8_t>(pos)); emit remoteReply(QStringLiteral("OK FIGHTITEM %1 %2").arg(item).arg(pos)); }
         }
         else { client->useObject(static_cast<CATCHCHALLENGER_TYPE_ITEM>(item)); emit remoteReply(QStringLiteral("OK FIGHTITEM %1").arg(item)); }
@@ -1876,7 +1883,8 @@ void MapControllerMP::remoteActionExecute(const QString &line)
     else if(verb==QStringLiteral("FIGHTESCAPE"))
     {
         if(client==nullptr) emit remoteReply(QStringLiteral("ERROR not connected"));
-        else { client->sendTryEscape(); emit remoteReply(QStringLiteral("OK FIGHTESCAPE")); }
+        else if(!client->isInFight()) emit remoteReply(QStringLiteral("ERROR not in fight"));
+        else { client->tryEscape(); emit remoteFightAdvanceRequested(); emit remoteReply(QStringLiteral("OK FIGHTESCAPE")); }
     }
     else if(verb==QStringLiteral("GETFIGHT"))
     {
@@ -2018,6 +2026,11 @@ void MapControllerMP::remoteBattleCanceledByOther()
 void MapControllerMP::remoteSendBattleReturn(const std::vector<CatchChallenger::Skill::AttackReturn> &attackReturn)
 {
     rememberRemoteEvent(remoteFightLog,std::string("ATTACKRETURN ")+std::to_string(attackReturn.size()));
+}
+
+void MapControllerMP::setRemoteFps(const unsigned int fps)
+{
+    remoteFps=fps;
 }
 
 void MapControllerMP::wireRemoteControl(LocalListener *localListener)

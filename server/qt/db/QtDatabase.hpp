@@ -8,6 +8,7 @@
 #include <QObject>
 #include <atomic>
 #include <cstdint>
+#include <deque>
 
 #define CATCHCHALLENGER_MAXBDQUERIES 255
 
@@ -82,8 +83,9 @@ protected:
     QSqlQuery *sqlQuery;
     static char emptyString[1];
     std::string lastErrorMessage;
-    std::vector<DatabaseBaseCallBack> queue;
-    std::vector<std::string> queriesList;
+    //deque: asyncRead() returns a pointer to its entry, kept by the Client until the reply
+    std::deque<DatabaseBaseCallBack> queue;
+    std::deque<std::string> queriesList;
 };
 
 }

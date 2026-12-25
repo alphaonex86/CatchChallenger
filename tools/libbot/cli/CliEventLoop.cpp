@@ -439,7 +439,7 @@ bool CliEventLoop::run(const uint32_t &timeoutMs)
             if(!client->isFinished())
             {
                 unfinished++;
-                CliSocket &socket=client->getSocket();
+                BotTransport &socket=client->getSocket();
                 if(socket.isValid())
                 {
                     const int fd=socket.fd();

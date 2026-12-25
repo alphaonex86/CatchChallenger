@@ -5,6 +5,8 @@
 #include <stdint.h>
 #include <sys/types.h>
 
+#include "BotTransport.hpp"
+
 namespace CatchChallenger {
 
 /** \brief Plain POSIX TCP socket for the Qt-free CLI client core.
@@ -23,32 +25,44 @@ namespace CatchChallenger {
  *    stalls the others. Blocking here (poll(POLLOUT)) would freeze the whole
  *    single-threaded fleet on the slowest connection.
  */
-class CliSocket
+class CliSocketPool;
+
+class CliSocket : public BotTransport
 {
 public:
-    CliSocket();
+    /// \param pool the one doing the wait for this socket, NULL if the caller does
+    explicit CliSocket(CliSocketPool * const pool=NULL);
     ~CliSocket();
 
     /// \brief resolve host and start a non-blocking connect
-    bool startConnect(const std::string &host,const uint16_t &port);
+    bool startConnect(const std::string &host,const uint16_t &port) override;
     /// \brief called once the fd is writable; false when the connect failed
-    bool finishConnect();
-    bool isConnecting() const;
-    bool isValid() const;
-    int fd() const;
+    bool finishConnect() override;
+    bool isConnecting() const override;
+    bool isValid() const override;
+    int fd() const override;
+    bool canRead() const override;
+    bool canWrite() const override;
+    /// \brief what the pool saw, and whether it must wait for the write
+    void setReady(const bool &readable,const bool &writable);
+    bool isWriteBlocked() const;
 
     /// \return >0 bytes read, 0 nothing pending (EAGAIN), -1 peer closed or error
-    ssize_t readData(char *data,const size_t &size);
+    ssize_t readData(char *data,const size_t &size) override;
     /// \return bytes the kernel accepted (0 when the send buffer is full), -1 on error
-    ssize_t writeSome(const char * const data,const size_t &size);
+    ssize_t writeSome(const char * const data,const size_t &size) override;
 
-    void closeSocket();
-    const std::string &lastError() const;
+    void closeSocket() override;
+    const std::string &lastError() const override;
 private:
     /// \brief O_NONBLOCK + TCP_NODELAY on the freshly created fd
     bool applySocketOptions();
+    CliSocketPool *pool;
     int socketFd;
     bool connecting;
+    bool readable;
+    bool writable;
+    bool writeBlocked;
     std::string errorString;
 };
 

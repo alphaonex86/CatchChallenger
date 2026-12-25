@@ -21,6 +21,12 @@
 * --main-datapack-code=CODE: override the autosolo maincode under datapack/internal/map/main/, instead of picking the first directory alphabetically (used by testingmap4client.py to force the "test" fixture)
 * --remote-control: open the QLocalServer remote-control / automation channel (see below). OFF by default — no socket is created without it.
 
+# Solo bots
+
+In solo, open to LAN or not, type `/addbots 255` in the chat of the map: 255 bots log into the internal server, walk, fight, chat (rules in `tools/libbot/cli/BotChat.cpp`, no LLM), leave and come back. `/addbots` alone shows their counters. At most 254 players are visible by map. The bots are accounts and characters of the savegame.
+Built by default; `-DCATCHCHALLENGER_BOTS=OFF` gives a light client without them.
+Cost of both clients with bots: `benchmark/benchmarkclientbots.py`.
+
 # Remote-control / automation channel (--remote-control)
 
 Lets an external process drive a running client and read its state over a unix
@@ -49,6 +55,8 @@ Commands (one per line; replies are one line each unless noted):
 * `GETDIALOG` → `DIALOG <text>` — the open dialog/sign text, empty when none. Read-only observation (used to assert a sign actually opened).
 * `GETINVENTORY` → `INVENTORY <itemId>:<qty> ...`.
 * `SENDCHAT <local|all|clan|pm|system|system_important> <text...>` / `GETCHAT`.
+* `GETFPS` → `FPS <n>` (frames drawn in the last second). `OPENTOLAN` → `OK OPENTOLAN` (solo only).
+* Solo bots: `SENDCHAT local /addbots <n>` adds n bots, `SENDCHAT local /addbots` answers with their counters in `GETCHAT` (see "Solo bots").
 * Trade: `TRADEREQUEST <pseudo>` / `TRADEACCEPT` / `TRADEREFUSE` / `TRADEADDCASH <n>` / `TRADEADDITEM <id> <qty>` / `TRADEADDMONSTER <pos>` / `TRADEFINISH` / `TRADECANCEL` / `GETTRADE`.
 * Fight: `FIGHTREQUEST <pseudo>` / `FIGHTACCEPT` / `FIGHTREFUSE` / `FIGHTSKILL <id>` / `FIGHTCHANGEMONSTER <pos>` / `FIGHTITEM <id> [monsterPos]` / `FIGHTESCAPE` / `GETFIGHT` → `... inFight=<0|1> count=<n>`.
 

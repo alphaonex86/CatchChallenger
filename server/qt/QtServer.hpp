@@ -15,6 +15,7 @@
 #include "../../general/base/lib.h"
 #include "QtServerStructures.hpp"
 #include "QtClient.hpp"
+#include "QtClientWithMap.hpp"
 
 #ifndef NOTHREADS
 class DLL_PUBLIC QtServer : public QThread, public CatchChallenger::BaseServer
@@ -29,6 +30,10 @@ public:
     virtual ~QtServer();
     void preload_the_city_capture();
     void removeOneClient();
+    /// \brief a client whose device is driven by the caller: no signal is connected
+    QtClientWithMap *insertClient(QIODevice *socket);
+    /// \brief save then delete it, never call it from the parsing of this client
+    void removeClient(QtClientWithMap *client);
     void newConnection();
     void connect_the_last_client(CatchChallenger::Client * client, QIODevice *socket);
     void load_next_city_capture();
@@ -94,6 +99,7 @@ private:
     QTimer broadcastLanTimer;
     QByteArray dataToSend;
     void sendBroadcastServer();
+    void lanClientDisconnected();
     #endif
 private:
     void stop_internal_server_slot();

@@ -1,5 +1,4 @@
 #include "CliApiClient.hpp"
-#include "CliDatapack.hpp"
 //Latency instrumentation: the header expands to nothing unless
 //CATCHCHALLENGER_BENCHMARK is set, and the hooks below are compiled out with it.
 #include "CliLatency.hpp"
@@ -13,9 +12,10 @@
 
 using namespace CatchChallenger;
 
-CliApiClient::CliApiClient() :
+CliApiClient::CliApiClient(BotTransport * const transport,BotDatapack * const datapack) :
     Api_protocol(),
-    socket(),
+    transport(transport),
+    datapack(datapack),
     state(State_Idle),
     pendingWork(PendingWork_None),
     identityLogin(),
@@ -54,7 +54,8 @@ CliApiClient::CliApiClient() :
 
 CliApiClient::~CliApiClient()
 {
-    socket.closeSocket();
+    transport->closeSocket();
+    delete transport;
 }
 
 void CliApiClient::setIdentity(const std::string &login,const std::string &pass,
@@ -146,12 +147,12 @@ void CliApiClient::fail(const std::string &reason)
         failReason=reason;
     pendingWork=PendingWork_None;
     setState(State_Failed);
-    socket.closeSocket();
+    transport->closeSocket();
 }
 
-CliSocket &CliApiClient::getSocket()
+BotTransport &CliApiClient::getSocket()
 {
-    return socket;
+    return *transport;
 }
 
 CliApiClient::State CliApiClient::getState() const
@@ -198,9 +199,9 @@ bool CliApiClient::connectToLoginServer(const std::string &host,const uint16_t &
         fail("tryLogin() refused the credentials");
         return false;
     }
-    if(!socket.startConnect(host,port))
+    if(!transport->startConnect(host,port))
     {
-        fail("connect to the login server failed: "+socket.lastError());
+        fail("connect to the login server failed: "+transport->lastError());
         return false;
     }
     setState(State_ConnectingLogin);
@@ -209,9 +210,9 @@ bool CliApiClient::connectToLoginServer(const std::string &host,const uint16_t &
 
 void CliApiClient::socketWritable()
 {
-    if(!socket.finishConnect())
+    if(!transport->finishConnect())
     {
-        fail("connect failed: "+socket.lastError());
+        fail("connect failed: "+transport->lastError());
         return;
     }
     //The TCP session is up. readForFirstHeader() flips haveFirstHeader and
@@ -225,8 +226,8 @@ void CliApiClient::socketReadyRead()
     //readFromSocket() reports a peer close by invalidating the socket; the
     //Api_protocol callbacks (disconnected/notLogged) may already have set a
     //better reason, so only report the raw close when nothing else did.
-    if(!socket.isValid() && !isFinished() && pendingWork==PendingWork_None)
-        fail("socket closed: "+socket.lastError());
+    if(!transport->isValid() && !isFinished() && pendingWork==PendingWork_None)
+        fail("socket closed: "+transport->lastError());
 }
 
 bool CliApiClient::runPendingWork()
@@ -248,7 +249,7 @@ bool CliApiClient::doReconnect()
 {
     //Api_protocol already called closeSocket() from the 0xAC reply; make sure
     //the fd is really gone before asking for the game server coordinates.
-    socket.closeSocket();
+    transport->closeSocket();
     const std::string hostAndPort=socketDisconnectedForReconnect();
     if(hostAndPort.empty())
     {
@@ -271,9 +272,9 @@ bool CliApiClient::doReconnect()
     }
     if(verbose)
         std::cout << "[" << label << "] reconnect to the game server " << host << ":" << port << std::endl;
-    if(!socket.startConnect(host,port))
+    if(!transport->startConnect(host,port))
     {
-        fail("connect to the game server failed: "+socket.lastError());
+        fail("connect to the game server failed: "+transport->lastError());
         return false;
     }
     setState(State_ConnectingGame);
@@ -284,22 +285,28 @@ bool CliApiClient::doLoadDatapack()
 {
     //The datapack is on local disk (client and server share the machine), so
     //nothing is fetched over the protocol nor over HTTP.
-    if(!CliDatapack::loadBase(datapackPath))
+    if(!datapack->loadBase(datapackPath))
     {
-        fail("datapack base: "+CliDatapack::lastError());
+        fail("datapack base: "+datapack->lastError());
         return false;
     }
-    if(!CliDatapack::loadMainSub(CommonSettingsServer::commonSettingsServer.mainDatapackCode,
+    if(!datapack->loadMainSub(CommonSettingsServer::commonSettingsServer.mainDatapackCode,
                                  CommonSettingsServer::commonSettingsServer.subDatapackCode))
     {
-        fail("datapack main/sub: "+CliDatapack::lastError());
+        fail("datapack main/sub: "+datapack->lastError());
         return false;
     }
     //ORDER MATTERS: have_main_and_sub_datapack_loaded() bails out (and the
     //character block stays queued forever) when number_of_map is still 0.
-    if(!setMapNumber(CliDatapack::mapCount()))
+    const std::vector<CommonMap> * const maps=datapack->mapList();
+    if(maps==NULL || maps->empty() || maps->size()>65535)
     {
-        fail("setMapNumber("+std::to_string(CliDatapack::mapCount())+") refused");
+        fail("the datapack gave no usable map list");
+        return false;
+    }
+    if(!setMapNumber(static_cast<CATCHCHALLENGER_TYPE_MAPID>(maps->size())))
+    {
+        fail("setMapNumber("+std::to_string(maps->size())+") refused");
         return false;
     }
     //replays the queued character block -> haveCharacter() -> ON_MAP
@@ -311,9 +318,9 @@ bool CliApiClient::doLoadDatapack()
 
 ssize_t CliApiClient::readFromSocket(char *data,const size_t &size)
 {
-    const ssize_t readSize=socket.readData(data,size);
+    const ssize_t readSize=transport->readData(data,size);
     if(readSize<0)
-        socket.closeSocket();
+        transport->closeSocket();
     return readSize;
 }
 
@@ -338,7 +345,7 @@ bool CliApiClient::wantWrite() const
 
 bool CliApiClient::flushOutput()
 {
-    if(!socket.isValid())
+    if(!transport->isValid())
     {
         outputBuffer.clear();
         outputCursor=0;
@@ -346,12 +353,12 @@ bool CliApiClient::flushOutput()
     }
     while(outputCursor<outputBuffer.size())
     {
-        const ssize_t writtenSize=socket.writeSome(outputBuffer.data()+outputCursor,
+        const ssize_t writtenSize=transport->writeSome(outputBuffer.data()+outputCursor,
                                                   outputBuffer.size()-outputCursor);
         if(writtenSize<0)
         {
-            std::cerr << "[" << label << "] write failed: " << socket.lastError() << std::endl;
-            socket.closeSocket();
+            std::cerr << "[" << label << "] write failed: " << transport->lastError() << std::endl;
+            transport->closeSocket();
             outputBuffer.clear();
             outputCursor=0;
             return false;
@@ -368,7 +375,7 @@ bool CliApiClient::flushOutput()
 
 void CliApiClient::closeSocket()
 {
-    socket.closeSocket();
+    transport->closeSocket();
 }
 
 void CliApiClient::readForFirstHeader()
@@ -386,7 +393,7 @@ void CliApiClient::readForFirstHeader()
 
 void CliApiClient::tryDisconnect()
 {
-    socket.closeSocket();
+    transport->closeSocket();
 }
 
 void CliApiClient::defineMaxPlayers(const uint16_t &maxPlayers)
@@ -534,9 +541,9 @@ bool CliApiClient::createCharacter()
     }
     //Character creation validates profileIndex and skinId against the LOCAL
     //datapack, so it has to be parsed before we can ask for a character.
-    if(!CliDatapack::loadBase(datapackPath))
+    if(!datapack->loadBase(datapackPath))
     {
-        fail("datapack base: "+CliDatapack::lastError());
+        fail("datapack base: "+datapack->lastError());
         return false;
     }
     const std::vector<Profile> &profileList=CommonDatapack::commonDatapack.get_profileList();
@@ -577,14 +584,29 @@ bool CliApiClient::createCharacter()
     pseudo+=suffix;
     if(maxPseudoSize>0 && pseudo.size()>maxPseudoSize)
         pseudo=pseudo.substr(0,maxPseudoSize);
+    uint8_t monsterGroup=0;
+    customizeCharacter(profile,pseudo,skinId,monsterGroup);
     if(verbose)
         std::cout << "[" << label << "] create character " << pseudo << std::endl;
-    if(!addCharacter(charactersGroupIndex,0,pseudo,0,skinId))
+    if(!addCharacter(charactersGroupIndex,0,pseudo,monsterGroup,skinId))
     {
         fail("addCharacter("+pseudo+") refused");
         return false;
     }
     return true;
+}
+
+void CliApiClient::customizeCharacter(const Profile &profile,std::string &pseudo,uint8_t &skinId,uint8_t &monsterGroup)
+{
+    (void)profile;
+    (void)pseudo;
+    (void)skinId;
+    (void)monsterGroup;
+}
+
+bool CliApiClient::chooseOtherPseudo()
+{
+    return false;
 }
 
 void CliApiClient::newCharacterId(const uint8_t &returnCode,const uint32_t &characterId)
@@ -594,7 +616,12 @@ void CliApiClient::newCharacterId(const uint8_t &returnCode,const uint32_t &char
     if(returnCode!=0x00)
     {
         if(returnCode==0x01)
-            fail("character creation refused: the pseudo is already taken");
+        {
+            if(chooseOtherPseudo())
+                createCharacter();
+            else
+                fail("character creation refused: the pseudo is already taken");
+        }
         else
         {
             if(returnCode==0x02)
@@ -666,7 +693,7 @@ uint64_t CliApiClient::getMoveCount() const
 
 bool CliApiClient::isSpamming() const
 {
-    return spamMode && spamActive && state==State_OnMap && socket.isValid();
+    return spamMode && spamActive && state==State_OnMap && transport->isValid();
 }
 
 void CliApiClient::spamRefused(const std::string &reason)
@@ -743,7 +770,7 @@ bool CliApiClient::prepareSpam()
         spamRefused("prepareSpam() called while not on the map");
         return false;
     }
-    const std::vector<CommonMap> * const maps=CliDatapack::mapList();
+    const std::vector<CommonMap> * const maps=datapack->mapList();
     if(maps==NULL)
     {
         spamRefused("prepareSpam(): the datapack maps are not loaded");

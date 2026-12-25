@@ -3,6 +3,9 @@
 #include "../../server/qt/InternalServer.hpp"
 #include "../libqtcatchchallenger/Settings.hpp"
 #include "../libqtcatchchallenger/SoloDatabaseInit.hpp"
+#ifdef CATCHCHALLENGER_BOTS
+#include "../libqtcatchchallenger/SoloBots.hpp"
+#endif
 #endif
 #include <QStandardPaths>
 #include "../libqtcatchchallenger/QtDatapackClientLoader.hpp"
@@ -591,6 +594,22 @@ void ScreenTransition::setAbove(ScreenInput *widget)
     }
 }
 
+void ScreenTransition::wireRemoteMap()
+{
+    ccmap->mapController.wireRemoteControl(remoteControlListener);
+    if(!connect(&ccmap->mapController,&MapController::remoteScreenshotRequested,
+                this,&ScreenTransition::doRemoteScreenshot,Qt::UniqueConnection))
+        abort();
+    if(!connect(&ccmap->mapController,&MapController::remoteScreenClickRequested,
+                this,&ScreenTransition::doRemoteScreenClick,Qt::UniqueConnection))
+        abort();
+    if(!connect(&ccmap->mapController,&MapController::remoteFightAdvanceRequested,
+                this,&ScreenTransition::doRemoteFightAdvance,Qt::UniqueConnection))
+        abort();
+    if(!connect(this,&ScreenTransition::newFPSvalue,&ccmap->mapController,&MapController::setRemoteFps,Qt::UniqueConnection))
+        abort();
+}
+
 void ScreenTransition::setRemoteControl(LocalListener *localListener)
 {
     remoteControlListener=localListener;
@@ -598,16 +617,7 @@ void ScreenTransition::setRemoteControl(LocalListener *localListener)
     //otherwise goToMap() will wire the controller when it (re)creates ccmap.
     if(remoteControlListener!=nullptr && ccmap!=nullptr)
     {
-        ccmap->mapController.wireRemoteControl(remoteControlListener);
-        if(!connect(&ccmap->mapController,&MapController::remoteScreenshotRequested,
-                    this,&ScreenTransition::doRemoteScreenshot,Qt::UniqueConnection))
-            abort();
-        if(!connect(&ccmap->mapController,&MapController::remoteScreenClickRequested,
-                    this,&ScreenTransition::doRemoteScreenClick,Qt::UniqueConnection))
-            abort();
-        if(!connect(&ccmap->mapController,&MapController::remoteFightAdvanceRequested,
-                    this,&ScreenTransition::doRemoteFightAdvance,Qt::UniqueConnection))
-            abort();
+        wireRemoteMap();
     }
 }
 
@@ -954,6 +964,9 @@ void ScreenTransition::openSolo()
         formatedServerSettings.database_server.file=(savegamesPath+QStringLiteral("catchchallenger.db.sqlite")).toStdString();
         //formatedServerSettings.mapVisibility.mapVisibilityAlgorithm	= CatchChallenger::MapVisibilityAlgorithmSelection_None;
         formatedServerSettings.mapVisibility.enable=true;// to allow open to lan
+        #ifdef CATCHCHALLENGER_BOTS
+        CatchChallenger::SoloBots::prepareServer(formatedServerSettings);
+        #endif
         formatedServerSettings.datapack_basePath=datapackPathBase;
 
         {
@@ -1188,16 +1201,7 @@ void ScreenTransition::connectToSubServer(const int indexSubServer)
     //this idempotent if goToMap() ever runs without a delete.
     if(remoteControlListener!=nullptr)
     {
-        ccmap->mapController.wireRemoteControl(remoteControlListener);
-        if(!connect(&ccmap->mapController,&MapController::remoteScreenshotRequested,
-                    this,&ScreenTransition::doRemoteScreenshot,Qt::UniqueConnection))
-            abort();
-        if(!connect(&ccmap->mapController,&MapController::remoteScreenClickRequested,
-                    this,&ScreenTransition::doRemoteScreenClick,Qt::UniqueConnection))
-            abort();
-        if(!connect(&ccmap->mapController,&MapController::remoteFightAdvanceRequested,
-                    this,&ScreenTransition::doRemoteFightAdvance,Qt::UniqueConnection))
-            abort();
+        wireRemoteMap();
     }
 
     if(overmap!=nullptr)
@@ -1217,6 +1221,8 @@ void ScreenTransition::connectToSubServer(const int indexSubServer)
     overmap->resetAll();
     overmap->setVar(ccmap,connexionManager);
     overmap->connectAllSignals();
+    if(!connect(&ccmap->mapController,&MapController::remoteOpenToLanRequested,overmap,&OverMapLogic::opentolan_open,Qt::UniqueConnection))
+        abort();
 }
 
 void ScreenTransition::selectCharacter(const int indexSubServer,const int indexCharacter)

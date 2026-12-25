@@ -131,6 +131,7 @@ Datapack don't match with server hash, get from mirror
 Datapack is empty, get from mirror into "<path>"
 Datapack is not empty and get nothing from serveur because the local datapack hash match with the remote "<hash>"
 Datapack, base: <path>
+DatapackChecksum::doFullSyncChecksum(<path>
 File excluded because don't match the regex (<n>): README.md
 File excluded because don't match the regex (<n>): datapack-change.md
 Function "__throw_out_of_range" not defined.

@@ -6,6 +6,7 @@
 
 #include "../../../client/libcatchchallenger/DatapackClientLoader.hpp"
 #include "../../../general/base/GeneralType.hpp"
+#include "BotDatapack.hpp"
 
 /** \brief Qt-free DatapackClientLoader.
  *
@@ -28,32 +29,31 @@ private:
     bool mChecksumError;
 };
 
-/** \brief process-wide datapack state.
+/** \brief the datapack parsed for the bots.
  *
- * CommonDatapack / CommonDatapackServerSpec are singletons, so the datapack is
- * parsed ONCE per process no matter how many bots run. Both loadBase() and
- * loadMainSub() are idempotent: the second and later callers just get true.
+ * CommonDatapack / CommonDatapackServerSpec are singletons, so ONE object per
+ * process, shared by all the bots: the datapack is parsed only once.
  */
-class CliDatapack
+class CliDatapack : public CatchChallenger::BotDatapack
 {
 public:
+    CliDatapack();
+    ~CliDatapack();
     /// \brief parse the base datapack (also fills CommonDatapack)
-    static bool loadBase(const std::string &datapackPath);
+    bool loadBase(const std::string &datapackPath) override;
     /// \brief parse map/main/<mainCode>/ (+ sub) and CommonDatapackServerSpec
-    static bool loadMainSub(const std::string &mainCode,const std::string &subCode);
-    /// \brief number of maps the loader indexed; 0 when nothing is loaded
-    static CATCHCHALLENGER_TYPE_MAPID mapCount();
+    bool loadMainSub(const std::string &mainCode,const std::string &subCode) override;
     /// \brief the parsed maps, indexed exactly like the server's map list.
     /// NULL until loadMainSub() succeeded. A moving bot needs it to know which
     /// neighbour tile is walkable BEFORE asking the server to walk there: the
     /// server kicks a client that requests an impossible move.
-    static const std::vector<CatchChallenger::CommonMap> *mapList();
-    static const std::string &lastError();
+    const std::vector<CatchChallenger::CommonMap> *mapList() const override;
+    const std::string &lastError() const override;
 private:
-    static CliDatapackClientLoader *loader;
-    static bool baseLoaded;
-    static bool mainSubLoaded;
-    static std::string errorString;
+    CliDatapackClientLoader *loader;
+    bool baseLoaded;
+    bool mainSubLoaded;
+    std::string errorString;
 };
 
 #endif // CATCHCHALLENGER_CLI_CLIDATAPACK_H

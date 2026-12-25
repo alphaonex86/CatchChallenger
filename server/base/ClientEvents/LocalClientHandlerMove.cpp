@@ -123,11 +123,11 @@ bool Client::singleMove(const Direction &direction)
         }
     }
 
-    const MapVisibilityAlgorithm &map=MapVisibilityAlgorithm::flat_map_list.at(mapIndex);
+    const MapVisibilityAlgorithm &teleporterMap=MapVisibilityAlgorithm::flat_map_list.at(mapIndex);
     uint8_t index_search=0;
-    while(index_search<map.teleporters.size())
+    while(index_search<teleporterMap.teleporters.size())
     {
-        const Teleporter &teleporter=map.teleporters.at(index_search);
+        const Teleporter &teleporter=teleporterMap.teleporters.at(index_search);
         if(teleporter.source_x==x && teleporter.source_y==y)
         {
             switch(teleporter.condition.type)
@@ -140,12 +140,12 @@ bool Client::singleMove(const Direction &direction)
                     errorOutput("You are not in clan to try pass");
                     return false;
                 }
-                if(map.zone==255)
+                if(teleporterMap.zone==255)
                 {
                     errorOutput("This door have no zone asigned");
                     return false;
                 }
-                if(GlobalServerData::serverPrivateVariables.cityStatusList.at(map.zone).clan!=public_and_private_informations.clan)
+                if(GlobalServerData::serverPrivateVariables.cityStatusList.at(teleporterMap.zone).clan!=public_and_private_informations.clan)
                 {
                     errorOutput("This city is not owned by you clan");
                     return false;
@@ -204,6 +204,8 @@ bool Client::singleMove(const Direction &direction)
     this->mapIndex=mapIndex;
     this->x=x;
     this->y=y;
+    //the teleporter can have changed the map: everything below is about the destination
+    const MapVisibilityAlgorithm &map=MapVisibilityAlgorithm::flat_map_list.at(mapIndex);
     {
         if(map.rescue.find(std::pair<uint8_t,uint8_t>(x,y))!=map.rescue.cend())
         {

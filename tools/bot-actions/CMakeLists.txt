@@ -12,6 +12,7 @@ find_package(Qt6 COMPONENTS Core Gui Xml Network Sql Widgets WebSockets REQUIRED
 include(${CC_REPO_ROOT}/general/general.cmake)
 include(${CC_REPO_ROOT}/client/libcatchchallenger/lib.cmake)
 include(${CC_REPO_ROOT}/client/libqtcatchchallenger/libqt.cmake)
+include(${CC_REPO_ROOT}/tools/libbot/botfleet.cmake)
 
 add_executable(bot-actions
     main.cpp
@@ -42,6 +43,11 @@ add_executable(bot-actions
     ../libbot/MultipleBotConnectionImplForGui.cpp
     ../libbot/BotInterface.cpp
     ../libbot/BotSeed.cpp
+    # --play: the bots without Qt, common with bot-bench
+    ../libbot/cli/CliSocket.cpp
+    ../libbot/cli/CliSocketPool.cpp
+    ../libbot/cli/CliDatapack.cpp
+    ../libbot/cli/CliFleetRunner.cpp
     # tools/libbot/actions/ (per Actions.pri)
     ../libbot/actions/ActionsBotInterface.cpp
     ../libbot/actions/ActionsAction.cpp
@@ -89,6 +95,7 @@ set_target_properties(bot-actions PROPERTIES
 )
 
 target_link_libraries(bot-actions PRIVATE
+    catchchallenger_botfleet
     catchchallenger_qt_lib
     Qt6::Core
     Qt6::Gui

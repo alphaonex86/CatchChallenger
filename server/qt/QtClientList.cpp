@@ -114,6 +114,12 @@ PLAYER_INDEX_FOR_CONNECTED QtClientList::connected_size() const
     return maxIndex-clients_removed_index.size();
 }
 
+bool QtClientList::haveFreeSlot() const
+{
+    //the client asking for its slot is already counted
+    return connected_size()<=GlobalServerData::serverSettings.max_players;
+}
+
 ClientWithMap &QtClientList::rwWithMap(const PLAYER_INDEX_FOR_CONNECTED &index)
 {
     #ifdef CATCHCHALLENGER_HARDENED

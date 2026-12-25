@@ -81,6 +81,8 @@ _OPTION_MACROS = {
     # macros so testing*.py can request them via extra_defines.
     "CATCHCHALLENGER_BUILD_QTOPENGL_SINGLEPLAYER",
     "CATCHCHALLENGER_BUILD_QTCPU800X600_SINGLEPLAYER",
+    # ON by default with SINGLEPLAYER; "=OFF" gives the light client
+    "CATCHCHALLENGER_BOTS",
     # WebSocket transports — opt-in per client. testingwebsocket.py
     # enables both so the client can dial ws:// URLs via --url.
     "CATCHCHALLENGER_BUILD_QTOPENGL_WEBSOCKETS",

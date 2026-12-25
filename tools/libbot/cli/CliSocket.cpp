@@ -1,4 +1,5 @@
 #include "CliSocket.hpp"
+#include "CliSocketPool.hpp"
 
 #include <cerrno>
 #include <cstring>
@@ -13,9 +14,13 @@
 
 using namespace CatchChallenger;
 
-CliSocket::CliSocket() :
+CliSocket::CliSocket(CliSocketPool * const pool) :
+    pool(pool),
     socketFd(-1),
     connecting(false),
+    readable(false),
+    writable(false),
+    writeBlocked(false),
     errorString()
 {
 }
@@ -23,6 +28,29 @@ CliSocket::CliSocket() :
 CliSocket::~CliSocket()
 {
     closeSocket();
+    if(pool!=NULL)
+        pool->remove(this);
+}
+
+bool CliSocket::canRead() const
+{
+    return readable;
+}
+
+bool CliSocket::canWrite() const
+{
+    return writable;
+}
+
+void CliSocket::setReady(const bool &readable,const bool &writable)
+{
+    this->readable=readable;
+    this->writable=writable;
+}
+
+bool CliSocket::isWriteBlocked() const
+{
+    return writeBlocked;
 }
 
 bool CliSocket::applySocketOptions()
@@ -208,7 +236,10 @@ ssize_t CliSocket::writeSome(const char * const data,const size_t &size)
     {
         const ssize_t writtenSize=::send(socketFd,data,size,MSG_NOSIGNAL);
         if(writtenSize>=0)
+        {
+            writeBlocked=static_cast<size_t>(writtenSize)<size;
             return writtenSize;
+        }
         else
         {
             if(errno==EINTR)
@@ -218,7 +249,10 @@ ssize_t CliSocket::writeSome(const char * const data,const size_t &size)
             else
             {
                 if(errno==EAGAIN || errno==EWOULDBLOCK)
+                {
+                    writeBlocked=true;
                     return 0;//send buffer full: the peer stopped draining
+                }
                 else
                 {
                     errorString=std::string("send() failed: ")+strerror(errno);
@@ -238,6 +272,9 @@ void CliSocket::closeSocket()
         socketFd=-1;
     }
     connecting=false;
+    readable=false;
+    writable=false;
+    writeBlocked=false;
 }
 
 const std::string &CliSocket::lastError() const

@@ -290,6 +290,10 @@ BaseWindow::BaseWindow() :
         abort();
     if(!connect(mapController,&MapController::errorWithTheCurrentMap,this,&BaseWindow::errorWithTheCurrentMap))
         abort();
+    if(!connect(mapController,&MapController::remoteOpenToLanRequested,this,&BaseWindow::on_openToLan_clicked))
+        abort();
+    if(!connect(mapController,&MapController::newFPSvalue,mapController,&MapController::setRemoteFps))
+        abort();
     if(!connect(mapController,&MapController::repelEffectIsOver,     this,&BaseWindow::repelEffectIsOver))
         abort();
     if(!connect(mapController,&MapController::teleportConditionNotRespected, this,&BaseWindow::teleportConditionNotRespected,Qt::QueuedConnection))

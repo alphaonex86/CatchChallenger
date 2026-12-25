@@ -114,6 +114,11 @@ private:
     PathFinding pathFinding;
     std::unordered_map<SIMPLIFIED_PLAYER_ID_FOR_MAP,OtherPlayer> otherPlayerList;
     std::unordered_map<QTimer *,SIMPLIFIED_PLAYER_ID_FOR_MAP> otherPlayerListByTimer,otherPlayerListByAnimationTimer;
+    //by image path; a tileset is shared by all the players with this skin
+    std::unordered_map<std::string,Tiled::SharedTileset> otherPlayerTilesetCache;
+    //tile: "" to walk, else the name of the layers.xml tile (swim...); null if no image
+    Tiled::SharedTileset otherPlayerTileset(const uint8_t &skinId,const std::string &tile);
+    void setOtherPlayerTile(OtherPlayer &otherPlayer,const std::string &tile);
     std::unordered_map<CATCHCHALLENGER_TYPE_MAPID,SIMPLIFIED_PLAYER_ID_FOR_MAP> mapUsedByOtherPlayer;//other player count on each map
 
     //datapack
@@ -231,12 +236,15 @@ public:
     //  FIGHTITEM <itemId> [monsterPos]   (use item, optionally on a team monster)
     //  GETFIGHT -> "FIGHTEVENT <REQUESTED|ACCEPTED|CANCELED|ATTACKRETURN> ..." per
     //              buffered event, then "OK GETFIGHT inFight=<0|1> count=<n>".
+    //  OPENTOLAN | GETFPS -> "FPS <n>"
     //Answers/errors come back via remoteReply().
     void remoteAction(const QString &line);
     //The client UI pushes the currently shown in-game dialog text here (empty when
     //the dialog is closed) so the QLocalServer "GETDIALOG" query can report it.
     //Read-only observation surface, symmetric with GETSTATE/GETFIGHT — NOT a test.
     void setRemoteDialogText(const QString &text);
+    //The client pushes the FPS of its top-level view here, for "GETFPS"
+    void setRemoteFps(const unsigned int fps);
     //Connect this controller to the per-instance QLocalServer automation channel:
     //localListener.actionReceived -> remoteAction, remoteReply -> sendReply. Call
     //once from the client once both the map controller and LocalListener exist.
@@ -258,7 +266,10 @@ signals:
     //(HP bars, win/lose, exit) the same way clicking the UI would. Routed up
     //because the Battle screen lives on the ScreenTransition scene.
     void remoteFightAdvanceRequested();
+    //OPENTOLAN: same as the "open to lan" button of the solo game
+    void remoteOpenToLanRequested();
 private:
+    unsigned int remoteFps;
     //the actual command dispatch; always reached through remoteAction()'s
     //re-entrancy guard, never called directly
     void remoteActionExecute(const QString &line);

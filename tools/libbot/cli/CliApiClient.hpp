@@ -7,7 +7,8 @@
 namespace tinyxml2 { class XMLElement; }
 
 #include "../../../client/libcatchchallenger/Api_protocol.hpp"
-#include "CliSocket.hpp"
+#include "BotDatapack.hpp"
+#include "BotTransport.hpp"
 
 #include <stdint.h>
 #include <string>
@@ -15,7 +16,7 @@ namespace tinyxml2 { class XMLElement; }
 
 namespace CatchChallenger {
 
-/** \brief Qt-free concrete Api_protocol: one bot, one TCP socket.
+/** \brief Qt-free concrete Api_protocol: one bot, one BotTransport.
  *
  * Everything the GUI clients do with Qt signals happens here as a plain
  * state variable, so a CLI event loop can drive N of these with select().
@@ -68,7 +69,9 @@ public:
         PendingWork_LoadDatapack=2
     };
 
-    CliApiClient();
+    /// \param transport owned, deleted with the bot
+    /// \param datapack shared by all the bots, not owned
+    CliApiClient(BotTransport * const transport,BotDatapack * const datapack);
     virtual ~CliApiClient();
 
     /// \brief login/pass/datapack path; call before connectToLoginServer()
@@ -91,7 +94,7 @@ public:
     bool connectToLoginServer(const std::string &host,const uint16_t &port);
 
     //---- event-loop interface -------------------------------------------
-    CliSocket &getSocket();
+    BotTransport &getSocket();
     State getState() const;
     static const char *stateToString(const State &state);
     /// \brief the connect finished (fd writable): check it and send 0xA0
@@ -251,9 +254,14 @@ public:
     void captureCityStartBotFight(const PLAYER_INDEX_FOR_CONNECTED &player_count,const uint16_t &clan_count,const uint32_t &fightId) override;
     void captureCityDelayedStart(const PLAYER_INDEX_FOR_CONNECTED &player_count,const uint16_t &clan_count) override;
     void captureCityWin() override;
+protected:
+    /// \brief last word on the look of a new character, the values are valid ones
+    virtual void customizeCharacter(const Profile &profile,std::string &pseudo,uint8_t &skinId,uint8_t &monsterGroup);
+    /// \brief the pseudo is taken by somebody else: true when customizeCharacter() will give another one
+    virtual bool chooseOtherPseudo();
+    void fail(const std::string &reason);
 private:
     void setState(const State &state);
-    void fail(const std::string &reason);
     /// \brief pick a character from the login reply, or ask to create one
     void selectOrCreateCharacter(const std::vector<std::vector<CharacterEntry> > &characterEntryList);
     bool createCharacter();
@@ -270,7 +278,10 @@ private:
     /// \return NULL when the tile is usable, else why it is not
     static const char *tileIsSafeForSpam(const CommonMap &map,const COORD_TYPE &x,const COORD_TYPE &y);
 
-    CliSocket socket;
+    BotTransport * const transport;
+protected:
+    BotDatapack * const datapack;
+private:
     State state;
     PendingWork pendingWork;
     std::string identityLogin;
@@ -285,9 +296,11 @@ private:
     uint8_t charactersGroupIndex;
     uint32_t characterSlot;
     uint32_t characterCount;
+protected:
     CATCHCHALLENGER_TYPE_MAPID mapIndex;
     COORD_TYPE x;
     COORD_TYPE y;
+private:
 
     /// \brief bytes accepted by the protocol layer but not yet by the kernel.
     /// ProtocolParsingBase disconnects the client on a short write, so

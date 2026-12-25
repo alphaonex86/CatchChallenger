@@ -99,6 +99,8 @@ protected:
     //FIGHTSKILL/... : advance the Battle above-screen's state machine after the
     //channel applied a fight action, so channel-driven fights exercise the real UI.
     void doRemoteFightAdvance();
+    //the automation channel of the current ccmap
+    void wireRemoteMap();
     void keyPressEvent(QKeyEvent * event) override;
     void keyReleaseEvent(QKeyEvent *event) override;
     void closeWhenOnMapAfterToggle();

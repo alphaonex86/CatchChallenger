@@ -30,6 +30,10 @@ if(NOT TARGET catchchallenger_qt_lib)
                OFF)
     endif()
 
+    option(CATCHCHALLENGER_BOTS
+           "Bots into the solo game, chat command /addbots (needs CATCHCHALLENGER_SOLO); OFF for a light client"
+           ON)
+
     # Probe Qt6::WebSockets — Android Qt-for-Android ships without it,
     # so silently force CATCHCHALLENGER_NO_WEBSOCKET=ON when missing.
     find_package(Qt6 COMPONENTS WebSockets QUIET)
@@ -122,6 +126,9 @@ if(NOT TARGET catchchallenger_qt_lib)
     if(CATCHCHALLENGER_SOLO)
         find_package(Qt6 COMPONENTS Sql REQUIRED)
         target_compile_definitions(catchchallenger_qt_lib PUBLIC CATCHCHALLENGER_SOLO)
+        if(CATCHCHALLENGER_BOTS)
+            target_compile_definitions(catchchallenger_qt_lib PUBLIC CATCHCHALLENGER_BOTS)
+        endif()
         target_link_libraries(catchchallenger_qt_lib PUBLIC Qt6::Sql)
         # qt_lib's ConnectedSocket.cpp references QFakeSocket when SOLO is
         # set. The QFakeSocket symbols live in catchchallenger_qfakesocket

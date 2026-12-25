@@ -21,7 +21,10 @@ show. This case pins them:
      benchmark built on this measures an idle server. Regression guard for
      MainWindow::all_player_on_map() enabling it on the mAutoConnect path.
 
-  3. protocol — no "Protocol wrong or corrupted" while N bots onboard at once
+  3. mass — `--play` runs PLAY_BOTS bots without Qt event: all on the map, no
+     error on their side and no kick on the server side.
+
+  4. protocol — no "Protocol wrong or corrupted" while N bots onboard at once
      (datapack transfer + character creation overlapping across connections).
 
 The binary is driven EXTERNALLY (CLI + stdout/stderr), no test hook in
@@ -84,6 +87,9 @@ GAME_PORT = 42537
 BOT_COUNT       = 8
 COMPILE_TIMEOUT = 600
 BIND_TIMEOUT    = 60
+# --play: thousands of bots without Qt event
+PLAY_BOTS       = 2000
+PLAY_SECONDS    = 90
 # First run creates BOT_COUNT accounts AND characters before anyone reaches the
 # map; that is the slow path this budget is sized for.
 MAP_TIMEOUT     = 240
@@ -264,7 +270,7 @@ def pick_maincode(staged_datapack):
     return "test"
 
 
-def write_server_properties(path, maincode):
+def write_server_properties(path, maincode, max_players):
     """Only the keys this case needs; NormalServerGlobal fills the rest.
     Accounts are auto-created because the bots log in with fresh names."""
     with open(path, "w") as f:
@@ -272,7 +278,7 @@ def write_server_properties(path, maincode):
                 f'    <server-port value="{GAME_PORT}"/>\n'
                 '    <server-ip value=""/>\n'
                 '    <automatic_account_creation value="true"/>\n'
-                f'    <max-players value="{BOT_COUNT * 4}"/>\n'
+                f'    <max-players value="{max_players}"/>\n'
                 '    <content>\n'
                 f'        <mainDatapackCode value="{maincode}"/>\n'
                 '    </content>\n'
@@ -286,7 +292,7 @@ def _server_preexec():
     process_helpers.setsid_and_pdeathsig()
 
 
-def launch_server(staged_datapack):
+def launch_server(staged_datapack, max_players=BOT_COUNT * 4):
     """Stage a clean run dir and start the server. Returns (proc, logpath)."""
     if os.path.isdir(RUN_DIR):
         shutil.rmtree(RUN_DIR, ignore_errors=True)
@@ -298,7 +304,7 @@ def launch_server(staged_datapack):
         os.remove(link)
     os.symlink(staged_datapack, link)
     write_server_properties(os.path.join(RUN_DIR, "server-properties.xml"),
-                            pick_maincode(staged_datapack))
+                            pick_maincode(staged_datapack), max_players)
     logpath = os.path.join(RUN_DIR, "server.log")
     cmd = NICE_PREFIX_RUNTIME + diagnostic.runtime_wrapper(DIAG) \
         + [os.path.join(RUN_DIR, SERVER_BIN)]
@@ -493,6 +499,44 @@ def run_bots(bot_count, map_timeout, action_window):
         return dict(state)
 
 
+def mass_play(staged):
+    """PLAY_BOTS bots in one process with --play, no window and no Qt event."""
+    srv, srv_log = launch_server(staged, PLAY_BOTS + 10)
+    if srv is None:
+        log_fail("mass-play", f"server failed to bind; see {srv_log}")
+        return
+    seconds = diagnostic.scale_timeout(DIAG, PLAY_SECONDS)
+    cmd = NICE_PREFIX_RUNTIME + diagnostic.runtime_wrapper(DIAG) + [
+        os.path.join(BOT_BUILD, BOT_BIN), "--play", "--host", "localhost", "--port", str(GAME_PORT),
+        "--bots", str(PLAY_BOTS), "--seconds", str(int(seconds)),
+        "--login", "play_%NUMBER%", "--pass", "play_%NUMBER%", "--datapack", staged]
+    diagnostic.record_cmd(cmd, BOT_BUILD)
+    env = os.environ.copy()
+    env.update(diagnostic.runtime_env(DIAG))
+    # no display at all: it must not even try to open one
+    env.pop("DISPLAY", None)
+    env.pop("WAYLAND_DISPLAY", None)
+    log_path = os.path.join(RUN_DIR, "play.log")
+    try:
+        with open(log_path, "wb") as log:
+            code = subprocess.run(cmd, cwd=BOT_BUILD, env=env, stdout=log, stderr=subprocess.STDOUT,
+                                  timeout=clamp_local(seconds + 120), check=False,
+                                  preexec_fn=process_helpers.setsid_and_pdeathsig).returncode
+    except subprocess.TimeoutExpired:
+        code = "timeout"
+    server_alive = srv.poll() is None
+    kill_proc(srv)
+    with open(log_path, encoding="utf-8", errors="replace") as log:
+        found = re.findall(r"^PLAY (.*)$", log.read(), re.M)
+    with open(srv_log, encoding="utf-8", errors="replace") as log:
+        kicks = [line.strip()[:200] for line in log if "Kicked by" in line]
+    if code != 0 or not found or f"on_map={PLAY_BOTS} " not in found[-1] or kicks or not server_alive:
+        log_fail("mass-play", f"exit {code}, {found[-1] if found else 'no PLAY line'}, "
+                              f"{len(kicks)} kick(s) {kicks[:1]}, server alive: {server_alive} ({log_path})")
+    else:
+        log_pass("mass-play", f"{PLAY_BOTS} bots without Qt event: {found[-1]}")
+
+
 def _automation_socket_paths(prefix="CatchChallenger-BotActions-", slots=4):
     """QLocalServer names on unix are ExtraSocket::pathSocket(prefix+N), i.e.
     "<prefix><N>-<uid>".
@@ -615,7 +659,7 @@ def main():
         return
 
     # compile server + compile bot + on-map + activity + protocol
-    total_expected[0] = 6
+    total_expected[0] = 7
 
     print(f"\n{C_CYAN}--- Compilation ---{C_RESET}\n")
     # Resume mode may skip a compile, but the all.sh post-success sweep removes
@@ -778,6 +822,7 @@ def main():
     else:
         log_pass("bots-no-protocol-corruption", "no corrupted packet, no crash")
 
+    mass_play(staged)
     summary()
 
 

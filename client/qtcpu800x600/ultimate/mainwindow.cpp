@@ -2,6 +2,9 @@
 #include "AddServer.h"
 #include "ui_mainwindow.h"
 #include "../../libqtcatchchallenger/CliClientOptions.hpp"
+#ifdef CATCHCHALLENGER_BOTS
+#include "../../libqtcatchchallenger/SoloBots.hpp"
+#endif
 #include "../../libqtcatchchallenger/InternetUpdater.hpp"
 #include "../../libcatchchallenger/BlacklistPassword.hpp"
 #include "../../libcatchchallenger/DatapackClientLoader.hpp"
@@ -251,6 +254,8 @@ MainWindow::MainWindow(QWidget *parent) :
         });
         //stuck guard only: a first start generates the datapack binary cache (>10s on a loaded host)
         QTimer::singleShot(60000,this,[this](){
+            if(baseWindow!=NULL && baseWindow->mapController!=NULL && baseWindow->mapController->currentMap()!=65535)
+                return;//on the map: not stuck
             std::cerr << "AutoArgs: --autosolo timeout (60s) reached, dumping and exiting" << std::endl;
             if(baseWindow!=NULL)
                 baseWindow->dumpAutoSoloInfo();
@@ -1957,6 +1962,9 @@ bool MainWindow::sendSettings(CatchChallenger::InternalServer * internalServer,c
     formatedServerSettings.database_server.tryOpenType=CatchChallenger::DatabaseBase::DatabaseType::SQLite;
     formatedServerSettings.database_server.file=(savegamesPath+QStringLiteral("catchchallenger.db.sqlite")).toStdString();
     formatedServerSettings.mapVisibility.enable	= true;// to allow open to lan
+    #ifdef CATCHCHALLENGER_BOTS
+    CatchChallenger::SoloBots::prepareServer(formatedServerSettings);
+    #endif
     formatedServerSettings.datapack_basePath=datapackPathBase.toStdString();
 
     {

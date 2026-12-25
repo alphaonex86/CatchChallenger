@@ -39,6 +39,10 @@ public:
     void closeSocket() override;
     void errorFromFightEngine(const std::string &error);
     bool haveBeatBot(const CATCHCHALLENGER_TYPE_MAPID &mapId,const CATCHCHALLENGER_TYPE_BOTID &botFightId) const override;
+    #ifdef CATCHCHALLENGER_BOTS
+    //hide the Api_protocol one: catch the /addbots command
+    void sendChatText(const CatchChallenger::Chat_type &chatType,const std::string &text);
+    #endif
 
     //facility to call from logged() signal if cache hash is not matched and just call Api_client_real/Api_client_virtual implementation
     virtual void sendDatapackContentBase(const std::string &hashBase=std::string()) = 0;

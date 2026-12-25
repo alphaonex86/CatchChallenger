@@ -66,6 +66,8 @@ _CAPS_SECONDS = {
     # on 2026-08-13; the old 30m cap cut the matrix at 17/254. 2h leaves room
     # for a cold cache without letting a genuinely hung run burn an afternoon.
     "testingserver.py":              120 * 60,
+    # 7 builds, then 5 min of bots into the two clients, solo and LAN side by side
+    "testingsolobots.py":             30 * 60,
     "testingstats.py":                10 * 60,
     "testingtools.py":                15 * 60,
     # Compile-only, no runtime phase: a cold full build of the client to

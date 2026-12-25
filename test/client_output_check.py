@@ -47,6 +47,8 @@ NORMALISERS = [
     (re.compile(r"(?<=without header cut )[0-9A-Fa-f]+"), "<hex>"),
     (re.compile(r"(?<=Start split: )[0-9A-Fa-f]+"), "<hex>"),
     (re.compile(r"0x[0-9a-fA-F]+"), "<ptr>"),
+    #gdb 18 adds its own thread number: "(LWP 42) (id 2)]"
+    (re.compile(r"\s\(id [0-9]+\)(?=[\] ])"), ""),
     (re.compile(r"\b[0-9A-Fa-f]{16,}\b"), "<hash>"),
     #a relative path counts too: the datapack download lists every file it fetches,
     #and "wanstrees/road-<n>.tmx" as its own pattern per map would have added ~600

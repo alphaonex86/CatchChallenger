@@ -47,7 +47,10 @@
 #include <vector>
 
 #include "../libbot/cli/CliApiClient.hpp"
+#include "../libbot/cli/CliDatapack.hpp"
+#include "../libbot/cli/CliSocket.hpp"
 #include "../libbot/cli/CliEventLoop.hpp"
+#include "../libbot/cli/CliFleetRunner.hpp"
 //expands to nothing unless CATCHCHALLENGER_BENCHMARK is set
 #include "../libbot/cli/CliLatency.hpp"
 #include "../../general/base/ProtocolParsing.hpp"
@@ -66,8 +69,9 @@ struct BenchOptions
     bool listOnly;
     bool spam;
     bool latency;
-    /// \brief length of the measured window, shared by --spam and --latency
-    /// (they are mutually exclusive, so one knob is enough)
+    bool play;
+    /// \brief length of the measured window, shared by --spam, --latency and
+    /// --play (they are mutually exclusive, so one knob is enough)
     uint32_t windowSeconds;
 };
 
@@ -104,6 +108,10 @@ static void printUsage(const char * const programName)
               << "                      histograms. Needs a CATCHCHALLENGER_BENCHMARK" << std::endl
               << "                      build; implies one account per bot like --spam." << std::endl
               << "                      chat and join need at least 2 bots; rtt needs 1" << std::endl
+              << "  --play              the bots play alone for --seconds: walk, change of" << std::endl
+              << "                      map, wild fight, chat, leave and come back. One" << std::endl
+              << "                      account per bot like --spam, thousands of bots" << std::endl
+              << "                      allowed. Prints a PLAY line, exit 1 on any error" << std::endl
               << "Exit code: 0 when every bot reached the map (or, with --list-only," << std::endl
               << "when every bot got its character list), 1 otherwise. With --spam: 0" << std::endl
               << "as soon as one bot reached the map, 1 when none did." << std::endl;
@@ -226,6 +234,8 @@ static bool parseOptions(const int &argc,char * const argv[],BenchOptions &optio
             options.spam=true;
         else if(matchOption(argv[index],"--latency"))
             options.latency=true;
+        else if(matchOption(argv[index],"--play"))
+            options.play=true;
         else
         {
             if(matchOption(argv[index],"--help") || matchOption(argv[index],"-h"))
@@ -257,21 +267,9 @@ static bool parseOptions(const int &argc,char * const argv[],BenchOptions &optio
  */
 #define CATCHCHALLENGER_BOTBENCH_ONBOARD_WAVE 24
 
-/// \brief milliseconds since an arbitrary origin, immune to clock changes
-static uint64_t monotonicMs()
-{
-    struct timespec now;
-    if(::clock_gettime(CLOCK_MONOTONIC,&now)<0)
-    {
-        std::cerr << "clock_gettime(CLOCK_MONOTONIC) failed: " << strerror(errno) << std::endl;
-        return 0;
-    }
-    return static_cast<uint64_t>(now.tv_sec)*1000ULL+
-           static_cast<uint64_t>(now.tv_nsec)/1000000ULL;
-}
-
 /// \brief create, register and connect the bots [firstIndex;lastIndex[
 static void startBots(const BenchOptions &options,
+                      CatchChallenger::BotDatapack &datapack,
                       std::vector<CatchChallenger::CliApiClient *> &clients,
                       CatchChallenger::CliEventLoop &loop,
                       const uint32_t &firstIndex,const uint32_t &lastIndex)
@@ -279,7 +277,8 @@ static void startBots(const BenchOptions &options,
     uint32_t botIndex=firstIndex;
     while(botIndex<lastIndex)
     {
-        CatchChallenger::CliApiClient * const client=new CatchChallenger::CliApiClient();
+        CatchChallenger::CliApiClient * const client=new CatchChallenger::CliApiClient(
+                    new CatchChallenger::CliSocket(),&datapack);
         client->setLabel("bot"+std::to_string(botIndex));
         client->setVerbose(options.verbose);
         client->setListOnly(options.listOnly);
@@ -316,7 +315,6 @@ static void startBots(const BenchOptions &options,
         botIndex++;
     }
 }
-
 int main(int argc,char *argv[])
 {
     BenchOptions options;
@@ -331,6 +329,7 @@ int main(int argc,char *argv[])
     options.listOnly=false;
     options.spam=false;
     options.latency=false;
+    options.play=false;
     options.windowSeconds=10;
     if(!parseOptions(argc,argv,options))
         return 1;
@@ -344,6 +343,11 @@ int main(int argc,char *argv[])
     {
         std::cerr << "--latency needs a character on the map, so it cannot be combined "
                      "with --list-only" << std::endl;
+        return 1;
+    }
+    if(options.play && (options.latency || options.spam || options.listOnly))
+    {
+        std::cerr << "--play cannot be combined with --latency, --spam or --list-only" << std::endl;
         return 1;
     }
     if(options.latency && options.spam)
@@ -373,6 +377,23 @@ int main(int argc,char *argv[])
               << ":" << options.port << " login=" << options.login
               << " datapack=" << options.datapackPath << std::endl;
 
+    if(options.play)
+    {
+        CatchChallenger::BotFleetSettings settings;
+        settings.host=options.host;
+        settings.port=options.port;
+        settings.login=options.login;
+        settings.pass=options.pass;
+        settings.datapackPath=options.datapackPath;
+        settings.minSessionSeconds=120;
+        settings.maxSessionSeconds=360;
+        settings.seed=static_cast<uint32_t>(CatchChallenger::CliFleetRunner::monotonicMs());
+        if(!CatchChallenger::CliFleetRunner::run(settings,options.bots,options.windowSeconds))
+            return 1;
+        return 0;
+    }
+    CliDatapack datapack;
+
     std::vector<CatchChallenger::CliApiClient *> clients;
     CatchChallenger::CliEventLoop loop;
 #ifdef CATCHCHALLENGER_BENCHMARK
@@ -395,7 +416,7 @@ int main(int argc,char *argv[])
 
     //run() returns when every client it KNOWS ABOUT is finished, so each wave is
     //created only after the previous one is done.
-    const uint64_t onboardStartMs=monotonicMs();
+    const uint64_t onboardStartMs=CatchChallenger::CliFleetRunner::monotonicMs();
     bool allFinished=true;
     uint32_t started=0;
     while(started<options.bots)
@@ -405,8 +426,8 @@ int main(int argc,char *argv[])
             wave=1;
         if(wave>(options.bots-started))
             wave=options.bots-started;
-        startBots(options,clients,loop,started,started+wave);
-        const uint64_t elapsedMs=monotonicMs()-onboardStartMs;
+        startBots(options,datapack,clients,loop,started,started+wave);
+        const uint64_t elapsedMs=CatchChallenger::CliFleetRunner::monotonicMs()-onboardStartMs;
         if(elapsedMs>=options.timeoutMs)
         {
             std::cerr << "onboarding budget of " << options.timeoutMs << "ms spent after "

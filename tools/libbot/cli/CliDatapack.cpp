@@ -5,10 +5,19 @@
 #include "../../../general/base/CommonDatapack.hpp"
 #include "../../../general/base/CommonDatapackServerSpec.hpp"
 
-CliDatapackClientLoader *CliDatapack::loader=NULL;
-bool CliDatapack::baseLoaded=false;
-bool CliDatapack::mainSubLoaded=false;
-std::string CliDatapack::errorString;
+CliDatapack::CliDatapack() :
+    loader(NULL),
+    baseLoaded(false),
+    mainSubLoaded(false),
+    errorString()
+{
+}
+
+CliDatapack::~CliDatapack()
+{
+    if(loader!=NULL)
+        delete loader;
+}
 
 CliDatapackClientLoader::CliDatapackClientLoader() :
     mChecksumError(false)
@@ -100,20 +109,7 @@ bool CliDatapack::loadMainSub(const std::string &mainCode,const std::string &sub
     return true;
 }
 
-CATCHCHALLENGER_TYPE_MAPID CliDatapack::mapCount()
-{
-    if(loader==NULL)
-        return 0;
-    const size_t count=loader->get_mapToId_size();
-    if(count>65535)
-    {
-        std::cerr << "CliDatapack::mapCount(): " << count << " maps, clamped to the protocol maximum 65535" << std::endl;
-        return 65535;
-    }
-    return static_cast<CATCHCHALLENGER_TYPE_MAPID>(count);
-}
-
-const std::vector<CatchChallenger::CommonMap> *CliDatapack::mapList()
+const std::vector<CatchChallenger::CommonMap> *CliDatapack::mapList() const
 {
     if(loader==NULL)
         return NULL;
@@ -122,7 +118,7 @@ const std::vector<CatchChallenger::CommonMap> *CliDatapack::mapList()
     return &loader->get_mapList();
 }
 
-const std::string &CliDatapack::lastError()
+const std::string &CliDatapack::lastError() const
 {
     return errorString;
 }

@@ -1,5 +1,8 @@
 #include "Api_protocol_Qt.hpp"
 #include "Language.hpp"
+#ifdef CATCHCHALLENGER_BOTS
+#include "SoloBots.hpp"
+#endif
 #include "../libcatchchallenger/MonsterEvolution.hpp"
 #include "../../general/base/CommonDatapack.hpp"
 #ifndef CATCHCHALLENGER_NO_TCPSOCKET
@@ -1688,3 +1691,10 @@ bool Api_protocol_Qt::applyObjectOnMonsterByPosition(const uint16_t &object, con
     return CommonFightEngine::useObjectOnMonsterByPosition(object,monsterPosition);
 }
 
+#ifdef CATCHCHALLENGER_BOTS
+void Api_protocol_Qt::sendChatText(const Chat_type &chatType,const std::string &text)
+{
+    if(!SoloBots::chatCommand(text,this))
+        Api_protocol::sendChatText(chatType,text);
+}
+#endif

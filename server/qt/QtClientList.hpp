@@ -69,6 +69,7 @@ public:
     const Client &at(const PLAYER_INDEX_FOR_CONNECTED &index) const;//abort if index is not valid
     Client &rw(const PLAYER_INDEX_FOR_CONNECTED &index);//abort if index is not valid
     PLAYER_INDEX_FOR_CONNECTED connected_size() const;
+    bool haveFreeSlot() const override;
     ClientWithMap &rwWithMap(const PLAYER_INDEX_FOR_CONNECTED &index);//abort if index is not valid
     QtClientWithMap &getByReference();
 };

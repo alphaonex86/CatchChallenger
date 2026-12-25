@@ -35,7 +35,7 @@ public:
     void insert_characterSelected(const Client &c);
     void insert_StatusWatcher(const Client &c);
 
-    bool haveFreeSlot() const;
+    virtual bool haveFreeSlot() const;
 protected:
     //virtual SIMPLIFIED_PLAYER_INDEX_FOR_CONNECTED insert() = 0;//replace by getbyRef
 

@@ -32,6 +32,7 @@ QtServer::QtServer()
     
     if(QtServer::qtServerPrivateVariables==nullptr)
         QtServer::qtServerPrivateVariables=new QtServerPrivateVariables();
+    CatchChallenger::GlobalServerData::serverPrivateVariables.player_updater=&QtServer::qtServerPrivateVariables->player_updater;
     qRegisterMetaType<std::string>("std::string");
     qRegisterMetaType<QSqlDatabase>("QSqlDatabase");
     qRegisterMetaType<QSqlQuery>("QSqlQuery");
@@ -115,10 +116,10 @@ QtServer::QtServer()
     if(!QtServer::qtServerPrivateVariables->timer_to_send_insert_move_remove->isActive())
         QtServer::qtServerPrivateVariables->timer_to_send_insert_move_remove->start(20);
 
-    if(!QtServer::qtServerPrivateVariables->positionSync.isActive())
-        QtServer::qtServerPrivateVariables->positionSync.start(20);
+    if(CatchChallenger::GlobalServerData::serverSettings.secondToPositionSync>0 && !QtServer::qtServerPrivateVariables->positionSync.isActive())
+        QtServer::qtServerPrivateVariables->positionSync.start(CatchChallenger::GlobalServerData::serverSettings.secondToPositionSync*1000);
     if(!QtServer::qtServerPrivateVariables->ddosTimer.isActive())
-        QtServer::qtServerPrivateVariables->ddosTimer.start(20);
+        QtServer::qtServerPrivateVariables->ddosTimer.start(CatchChallenger::GlobalServerData::serverSettings.ddos.computeAverageValueTimeInterval*1000);
     if(!QtServer::qtServerPrivateVariables->player_updater.isActive())
         QtServer::qtServerPrivateVariables->player_updater.start();
     if(!QtServer::qtServerPrivateVariables->timeRangeEventScan.isActive())
@@ -212,7 +213,8 @@ void QtServer::positionSync()
 
 void QtServer::ddosTimer()
 {
-    CatchChallenger::LocalClientHandlerWithoutSender::localClientHandlerWithoutSender.doAllAction();
+    //same as server/cli/timer/TimerDdos.cpp
+    CatchChallenger::LocalClientHandlerWithoutSender::localClientHandlerWithoutSender.doDDOSChat();
     CatchChallenger::BroadCastWithoutSender::broadCastWithoutSender.doDDOSChat();
     CatchChallenger::ClientNetworkReadWithoutSender::clientNetworkReadWithoutSender.doDDOSAction();
 }
@@ -232,16 +234,8 @@ void QtServer::removeOneClient()
         QtClientWithMap *c=static_cast<QtClientWithMap *>(client);
         if(c->socket==socket)
         {
-            //persist savegame state (savePosition etc.) before the slot tears the
-            //client down. Without this, closing the window drops the socket which
-            //fires this handler, erases the client from client_list, and deletes
-            //it before stop_internal_server_slot has a chance to call
-            //disconnectClient() — so the last x,y never reaches the DB.
             std::cerr << "[QtServer::removeOneClient] disconnectClient() for client " << client << std::endl;
-            static_cast<CatchChallenger::Client *>(c)->disconnectClient();
-            CatchChallenger::ClientList::list->remove(*c);
-            client_list.erase(client);
-            delete c;
+            removeClient(c);
             return;
         }
     }
@@ -249,20 +243,35 @@ void QtServer::removeOneClient()
 
 /////////////////////////////////////// player related //////////////////////////////////////
 
+QtClientWithMap *QtServer::insertClient(QIODevice *socket)
+{
+    CatchChallenger::QtClientList *qtClientList=static_cast<CatchChallenger::QtClientList *>(CatchChallenger::ClientList::list);
+    const PLAYER_INDEX_FOR_CONNECTED index=qtClientList->insert(nullptr);
+    QtClientWithMap *client=new QtClientWithMap(socket,index);
+    CatchChallenger::QtClientList::clients[index]=client;
+    client_list.insert(client);
+    return client;
+}
+
+void QtServer::removeClient(QtClientWithMap *client)
+{
+    //persist savegame state (savePosition etc.) before the client is deleted
+    static_cast<CatchChallenger::Client *>(client)->disconnectClient();
+    CatchChallenger::ClientList::list->remove(*client);
+    client_list.erase(client);
+    delete client;
+}
+
 void QtServer::newConnection()
 {
     #if ! defined(CATCHCHALLENGER_SERVER) && ! defined (CATCHCHALLENGER_ONLYMAPRENDER) && defined(CATCHCHALLENGER_SOLO)
-    CatchChallenger::QtClientList *qtClientList=static_cast<CatchChallenger::QtClientList *>(CatchChallenger::ClientList::list);
     while(QFakeServer::server.hasPendingConnections())
     {
         QFakeSocket *socket = QFakeServer::server.nextPendingConnection();
         if(socket!=NULL)
         {
             qDebug() << ("newConnection(): new CatchChallenger::QtClient connected by fake socket");
-            const PLAYER_INDEX_FOR_CONNECTED index=qtClientList->insert(nullptr);
-            QtClientWithMap *client=new QtClientWithMap(socket,index);
-            CatchChallenger::QtClientList::clients[index]=client;
-            connect_the_last_client(client,socket);
+            connect_the_last_client(insertClient(socket),socket);
             // SSL preamble byte removed; client no longer expects a cleartext sentinel.
         }
         else
@@ -275,10 +284,10 @@ void QtServer::newConnection()
         if(socket!=NULL)
         {
             qDebug() << ("newConnection(): new CatchChallenger::QtClient connected by TCP socket");
-            const PLAYER_INDEX_FOR_CONNECTED index=qtClientList->insert(nullptr);
-            QtClientWithMap *client=new QtClientWithMap(socket,index);
-            CatchChallenger::QtClientList::clients[index]=client;
-            connect_the_last_client(client,socket);
+            connect_the_last_client(insertClient(socket),socket);
+            //Queued: the server can close the socket while it parses this very client
+            if(!connect(socket,&QTcpSocket::disconnected,this,&QtServer::lanClientDisconnected,Qt::QueuedConnection))
+                abort();
             // SSL preamble byte removed; client no longer expects a cleartext sentinel.
         }
         else
@@ -295,7 +304,6 @@ void QtServer::connect_the_last_client(CatchChallenger::Client *client, QIODevic
         abort();
     if(!connect(socket,&QObject::destroyed,this,&QtServer::removeOneClient,Qt::DirectConnection))
         abort();
-    client_list.insert(client);
     // QFakeSocket pairing happens synchronously inside the client's
     // connectToHost(), and the client may have already written its
     // protocol header by the time newConnection() runs and we wire up
@@ -505,6 +513,29 @@ void QtServer::unload_the_events()
 }
 
 #if defined(CATCHCHALLENGER_SOLO) && ! defined(CATCHCHALLENGER_NO_TCPSOCKET) && defined(CATCHCHALLENGER_SOLO) && defined(CATCHCHALLENGER_MULTI)
+void QtServer::lanClientDisconnected()
+{
+    QTcpSocket *socket=qobject_cast<QTcpSocket *>(QObject::sender());
+    if(socket==NULL)
+    {
+        std::cerr << "QtServer::lanClientDisconnected() without socket" << std::endl;
+        return;
+    }
+    std::unordered_set<CatchChallenger::Client *>::const_iterator i=client_list.cbegin();
+    while(i!=client_list.cend())
+    {
+        QtClientWithMap *client=static_cast<QtClientWithMap *>(*i);
+        if(client->socket==socket)
+        {
+            socket->disconnect(this);
+            removeClient(client);
+            socket->deleteLater();
+            return;
+        }
+        ++i;
+    }
+}
+
 void QtServer::openToLan(QString name, bool allowInternet)
 {
     server.listen();
@@ -521,7 +552,9 @@ void QtServer::openToLan(QString name, bool allowInternet)
     broadcastLanTimer.start(500);
 
     CatchChallenger::GameServerSettings formatedServerSettings=getSettings();
-    formatedServerSettings.max_players=99;//> 1 to allow open to lan
+    //> 1 to allow open to lan; never lower: the packet size of the connected clients depends on it
+    if(formatedServerSettings.max_players<99)
+        formatedServerSettings.max_players=99;
     //formatedServerSettings.sendPlayerNumber = true;//> not work because connected_players is blocked to 1
     formatedServerSettings.everyBodyIsRoot                                      = false;
     setSettings(formatedServerSettings);

@@ -14,19 +14,17 @@ include(${CMAKE_CURRENT_LIST_DIR}/../../general/CCCommon.cmake)
 
 include(${CC_REPO_ROOT}/general/general.cmake)
 include(${CC_REPO_ROOT}/client/libcatchchallenger/lib.cmake)
+include(${CC_REPO_ROOT}/tools/libbot/botfleet.cmake)
 
 find_package(Threads REQUIRED)
 
 add_executable(bot-bench
     main.cpp
     ../libbot/cli/CliSocket.cpp
+    ../libbot/cli/CliSocketPool.cpp
     ../libbot/cli/CliDatapack.cpp
-    ../libbot/cli/CliApiClient.cpp
-    ../libbot/cli/CliApiClientNotifications.cpp
     ../libbot/cli/CliEventLoop.cpp
-    # client-side latency instrumentation (--latency). The whole file expands
-    # to nothing unless CATCHCHALLENGER_BENCHMARK is set below.
-    ../libbot/cli/CliLatency.cpp
+    ../libbot/cli/CliFleetRunner.cpp
 )
 
 # Client-side latency benchmark instrumentation (CliLatency + --latency).
@@ -48,6 +46,7 @@ target_link_libraries(bot-bench PRIVATE
     catchchallenger_common_flags
     catchchallenger_general
     catchchallenger_client_lib
+    catchchallenger_botfleet
     Threads::Threads
 )
 

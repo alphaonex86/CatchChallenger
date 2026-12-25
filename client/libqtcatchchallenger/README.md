@@ -31,6 +31,7 @@ it goes here, the client only displays the result.
 | Transport (TCP, SSL, WebSocket, solo fake socket) | `ConnectedSocket`, `Api_protocol_Qt` (Qt signals for every `Api_protocol` notification) |
 | Multiplayer client + datapack download (internal protocol, HTTP mirror `tar.zst`) | `Api_client_real*.cpp`, `QZstdDecodeThread`, `QtDatapackChecksum` |
 | Solo client (in-process server, `CATCHCHALLENGER_SOLO`) | `Api_client_virtual`, `SoloDatabaseInit` |
+| Solo bots, `/addbots N` (`CATCHCHALLENGER_BOTS`; compiled in the client binary, `solobots.cmake`, engine in `tools/libbot/cli/`) | `SoloBots`, `SoloBotTransport` |
 | Datapack in RAM (texts + decoded images + tilesets) | `QtDatapackClientLoader`, `QtDatapackClientLoaderThread` |
 | Audio (opus decode, ambiance loop, volume; dropped by `CATCHCHALLENGER_NOAUDIO`) | `Audio`, `QInfiniteBuffer`, `ClientVariableAudio.hpp`, `audio.cmake` |
 | Map scene, player/bot/door/plant on map, fight trigger, pathfinding, map scale | `maprender/` (`MapVisualiser*` = `QGraphicsView`, `MapControllerMP`, `PathFinding`, `MonsterSheet`) |

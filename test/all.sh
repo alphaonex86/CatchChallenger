@@ -459,6 +459,7 @@ declare -A PER_TEST_TIMEOUT_MAP=(
     [testingqtserver.py]=15m
     [testingremote.py]=45m
     [testingserver.py]=120m
+    [testingsolobots.py]=30m
     [testingstats.py]=10m
     [testingbenchmark.py]=15m
     [testingtools.py]=15m
@@ -573,6 +574,7 @@ run_test testingprotocolfuzz.py
 run_test testingclient.py
 run_test testingbots.py
 run_test testingbotactions.py
+run_test testingsolobots.py
 run_test testingserver.py
 run_test testingcharacterlist.py
 run_test testingbroadcast.py

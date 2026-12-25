@@ -165,7 +165,7 @@ void QtDatabase::receiveReply(const QSqlQuery &queryReturn)
         DatabaseBaseCallBack callback=queue.front();
         if(callback.method!=NULL)
             callback.method(callback.object);
-        queue.erase(queue.begin());
+        queue.pop_front();
     }
     if(sqlQuery!=NULL)
     {
@@ -176,7 +176,7 @@ void QtDatabase::receiveReply(const QSqlQuery &queryReturn)
     if(!queriesList.empty())
     {
         std::string query=queriesList.front();
-        queriesList.erase(queriesList.begin());
+        queriesList.pop_front();
         emit sendQuery(query,*conn);
     }
 }
