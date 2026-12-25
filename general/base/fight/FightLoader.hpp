@@ -16,6 +16,7 @@ public:
     #ifndef CATCHCHALLENGER_CLASS_MASTER
     #ifndef CATCHCHALLENGER_NOXML
     static std::vector<Type> loadTypes(const std::string &file);
+    static catchchallenger_datapack_map<CATCHCHALLENGER_TYPE_BUFF,Buff> loadMonsterBuff(catchchallenger_datapack_map<std::string,CATCHCHALLENGER_TYPE_BUFF> &tempNameToBuffId, const std::string &folder);
     static void loadMonsterName(catchchallenger_datapack_map<std::string,CATCHCHALLENGER_TYPE_MONSTER> &tempNameToMonsterId, const std::string &folder);
     #endif
     #endif
@@ -37,7 +38,6 @@ public:
     static catchchallenger_datapack_map<CATCHCHALLENGER_TYPE_ITEM, catchchallenger_datapack_map<CATCHCHALLENGER_TYPE_MONSTER,CATCHCHALLENGER_TYPE_MONSTER> > loadMonsterEvolutionItems(const catchchallenger_datapack_map<CATCHCHALLENGER_TYPE_MONSTER,Monster> &monsters);
     static catchchallenger_datapack_map<CATCHCHALLENGER_TYPE_ITEM, catchchallenger_datapack_set<CATCHCHALLENGER_TYPE_MONSTER> > loadMonsterItemToEvolution(const catchchallenger_datapack_map<CATCHCHALLENGER_TYPE_MONSTER,Monster> &monsters, const catchchallenger_datapack_map<CATCHCHALLENGER_TYPE_ITEM, catchchallenger_datapack_map<CATCHCHALLENGER_TYPE_MONSTER,CATCHCHALLENGER_TYPE_MONSTER> > &evolutionItem);
     #ifndef CATCHCHALLENGER_NOXML
-    static catchchallenger_datapack_map<CATCHCHALLENGER_TYPE_BUFF,Buff> loadMonsterBuff(catchchallenger_datapack_map<std::string,CATCHCHALLENGER_TYPE_BUFF> &tempNameToBuffId, const std::string &folder);
     static catchchallenger_datapack_map<CATCHCHALLENGER_TYPE_BOTID,BotFight> loadFight(const std::string &folder, const catchchallenger_datapack_map<CATCHCHALLENGER_TYPE_MONSTER,Monster> &monsters, const catchchallenger_datapack_map<CATCHCHALLENGER_TYPE_SKILL, Skill> &monsterSkills, const catchchallenger_datapack_map<CATCHCHALLENGER_TYPE_ITEM, Item> &items, CATCHCHALLENGER_TYPE_BOTID &botFightsMaxId);
     #endif
     #endif

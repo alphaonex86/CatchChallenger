@@ -125,7 +125,7 @@ void CommonDatapack::parseReputation()
 
 void CommonDatapack::parseBuff()
 {
-    #ifdef CATCHCHALLENGER_SOLO
+    #ifndef CATCHCHALLENGER_CLASS_MASTER
     monsterBuffs=FightLoader::loadMonsterBuff(tempNameToBuffId,datapackPath+DATAPACK_BASE_PATH_BUFF);
     std::cout << monsterBuffs.size() << " monster buff(s) loaded" << std::endl;
     #endif

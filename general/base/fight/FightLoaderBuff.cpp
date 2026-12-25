@@ -8,7 +8,7 @@
 
 using namespace CatchChallenger;
 
-#ifdef CATCHCHALLENGER_SOLO
+#ifndef CATCHCHALLENGER_CLASS_MASTER
 catchchallenger_datapack_map<CATCHCHALLENGER_TYPE_BUFF,Buff> FightLoader::loadMonsterBuff(catchchallenger_datapack_map<std::string,CATCHCHALLENGER_TYPE_BUFF> &tempNameToBuffId,const std::string &folder)
 {
     catchchallenger_datapack_map<CATCHCHALLENGER_TYPE_BUFF,Buff> monsterBuffs;

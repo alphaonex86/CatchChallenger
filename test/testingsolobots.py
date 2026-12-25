@@ -11,8 +11,8 @@ process brings players over TCP, twice with the same accounts: the second time
 only works if the server forgot the first ones.
 
 Also: the Qt-free fleet against server-cli (regression of the fight started at a
-teleporter destination, seen as "Try use skill when not in fight" kicks), and the
-light clients built with CATCHCHALLENGER_BOTS=OFF.
+teleporter destination, seen as "Try use skill when not in fight" kicks), the chat
+flood kicked by the internal server, and the light clients built with CATCHCHALLENGER_BOTS=OFF.
 """
 import sys
 sys.dont_write_bytecode = True
@@ -81,6 +81,7 @@ RUN_ROOT = build_paths.build_path("client/build/run-solobots" + SUFFIX)
 # what a kick, a flood or a protocol error looks like, on both sides
 BAD_LINE = re.compile(r"Kicked by|kicked|have to be kick|DDOS|[Ff]lood|parseError|"
                       r"need be aborted before|Protocol wrong|bot error|db queue full|"
+                      r"buff id is not found|"
                       r"SIGSEGV|SIGABRT|Segmentation fault|terminate called|"
                       r"AddressSanitizer|runtime error:")
 
@@ -338,6 +339,29 @@ def fleet_case(server_bin, bot_bin):
     check(name, problems + bad_lines(log_path), str(counters))
 
 
+def flood_case(client_name, binary):
+    """The internal server kicks a chat flood as server-cli does: 10 messages, slower
+    than the 20 ms at which its counters were once reset."""
+    client = solo_client.SoloClient(binary, new_run_dir(client_name + "-flood"))
+    problems = []
+    error = client.start(clamp_local(ON_MAP_TIMEOUT))
+    if error:
+        problems.append(error)
+    else:
+        sent = 0
+        kicked = False
+        while sent < 10 and not kicked:
+            client.send_chat(f"flood {sent}")
+            time.sleep(0.15)
+            sent += 1
+            with open(client.log_path, encoding="utf-8", errors="replace") as log:
+                kicked = "Too many chat in sort time" in log.read()
+        if not kicked:
+            problems.append("10 messages in 1.5s are not seen as a flood")
+    client.stop()
+    check(f"{client_name} chat flood", problems)
+
+
 def light_case(client_name, binary):
     """CATCHCHALLENGER_BOTS=OFF: nothing of the bots into the binary, solo still works."""
     problems = []
@@ -385,6 +409,7 @@ def main():
             cases.append((light_case, (name, binary)))
         else:
             cases.append((play_case, (name, binary, False, bot_bin)))
+            cases.append((flood_case, (name, binary)))
             if bot_bin:
                 cases.append((play_case, (name, binary, True, bot_bin)))
     if server_bin and bot_bin:
@@ -398,8 +423,8 @@ def main():
     failed = [(name, _fc.make_detail(detail)) for name, ok, detail in results if not ok]
     _fc.save(SCRIPT_NAME, failed)
     print(f"\n  {len(results) - len(failed)} passed, {len(failed)} failed")
-    # 7 builds, then the cases: a missing one is a failure, not a silence
-    if failed or len(results) != 6 + 7:
+    # 6 builds, then the cases: a missing one is a failure, not a silence
+    if failed or len(results) != 6 + 9:
         sys.exit(1)
 
 

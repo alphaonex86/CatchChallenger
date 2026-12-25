@@ -41,7 +41,8 @@ PLAYER_INDEX_FOR_CONNECTED QtClientList::insert(QtClientWithMap *client)
 void QtClientList::remove(const Client &client)
 {
     const PLAYER_INDEX_FOR_CONNECTED index_global=client.getIndexConnect();
-    if(index_global>=clients.size() || clients[index_global]==nullptr)
+    //called again when a kicked client is deleted: the slot can already be of another player
+    if(index_global>=clients.size() || clients[index_global]!=&client)
         return;
     clients[index_global]=nullptr;
     clients_removed_index.push_back(index_global);

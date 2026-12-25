@@ -16,9 +16,6 @@ void DatapackGeneralLoader::loadItems(catchchallenger_datapack_map<std::string,C
         catchchallenger_datapack_map<CATCHCHALLENGER_TYPE_ITEM, uint32_t> &repel,
         catchchallenger_datapack_map<CATCHCHALLENGER_TYPE_ITEM, Trap> &trap)
 {
-    #ifndef CATCHCHALLENGER_SOLO
-    (void)monsterBuffs;
-    #endif
     itemMaxId=0;
     const std::vector<std::string> &fileList=FacilityLibGeneral::listFolder(folder+'/');
     unsigned int file_index=0;
@@ -219,7 +216,6 @@ void DatapackGeneralLoader::loadItems(catchchallenger_datapack_map<std::string,C
                                     hpItem = hpItem->NextSiblingElement("hp");
                                 }
                             }
-                            #ifdef CATCHCHALLENGER_SOLO
                             {
                                 const tinyxml2::XMLElement * buffItem = item->FirstChildElement("buff");
                                 while(buffItem!=NULL)
@@ -263,7 +259,6 @@ void DatapackGeneralLoader::loadItems(catchchallenger_datapack_map<std::string,C
                                     buffItem = buffItem->NextSiblingElement("buff");
                                 }
                             }
-                            #endif
                             if(monsterItemEffect.find(id)!=monsterItemEffect.cend())
                                 haveAnEffect=true;
                         }
