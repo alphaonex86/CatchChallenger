@@ -4,101 +4,44 @@
 #include "LoadMapAll.h"
 #include <QCoreApplication>
 #include <map>
+#include <vector>
+#include <iostream>
 
 QImage MiniMapAll::minimapcitybig;
 QImage MiniMapAll::minimapcitymedium;
 QImage MiniMapAll::minimapcitysmall;
 QImage MiniMapAll::minimapboat;
 
-QImage MiniMapAll::minimap1way;
-QImage MiniMapAll::minimap2way1;
-QImage MiniMapAll::minimap2way2;
-QImage MiniMapAll::minimap3way;
-QImage MiniMapAll::minimap4way;
+static const unsigned int roadShapeCount=5;
+static const char * const roadShapeNames[roadShapeCount]={"1way","2way1","2way2","3way","4way"};
 
-QImage MiniMapAll::minimap1wayWater;
-QImage MiniMapAll::minimap2way1Water;
-QImage MiniMapAll::minimap2way2Water;
-QImage MiniMapAll::minimap3wayWater;
-QImage MiniMapAll::minimap4wayWater;
+//suffix: "" for a road, "-water" for a sea route, "-underground" for a cave
+void MiniMapAll::loadRoadIcons(const QString &suffix,std::vector<QImage> &icons)
+{
+    icons.clear();
+    unsigned int shape=0;
+    while(shape<roadShapeCount)
+    {
+        const QString path=QCoreApplication::applicationDirPath()+"/minimap/minimap-"+roadShapeNames[shape]+suffix+".png";
+        const QImage icon(path);
+        if(icon.isNull())
+            std::cerr << "Unable to load the minimap icon " << path.toStdString() << std::endl;
+        icons.push_back(icon);
+        shape++;
+    }
+}
 
 //Orientation_top=1,Orientation_right=2,Orientation_bottom=4,Orientation_left=8
-void MiniMapAll::drawRoad(const uint8_t orientation,QPainter &p,const unsigned int x,const unsigned int y,const unsigned int mapWidth,const unsigned int mapHeight,const bool water)
+void MiniMapAll::drawRoad(const uint8_t orientation,QPainter &p,const unsigned int x,const unsigned int y,const unsigned int mapWidth,const unsigned int mapHeight,const std::vector<QImage> &icons)
 {
-    QImage minimaptemp;
+    static const uint8_t shapes[16]={0,0,0,2,0,1,2,3,0,2,1,3,2,3,3,4};
+    static const int angles[16]={0,180,270,270,0,0,0,0,90,180,90,270,90,180,90,0};
+    if(orientation==0 || orientation>=16)
+        return;
     QTransform rotating;
-    //a SEA route draws the water variants of the same shapes
-    const QImage &minimap1way=water?minimap1wayWater:MiniMapAll::minimap1way;
-    const QImage &minimap2way1=water?minimap2way1Water:MiniMapAll::minimap2way1;
-    const QImage &minimap2way2=water?minimap2way2Water:MiniMapAll::minimap2way2;
-    const QImage &minimap3way=water?minimap3wayWater:MiniMapAll::minimap3way;
-    const QImage &minimap4way=water?minimap4wayWater:MiniMapAll::minimap4way;
-    switch(orientation)
-    {
-    default:
-    case 0:
-    break;
-    case 1:
-        minimaptemp=minimap1way;rotating.rotate(180);minimaptemp=minimaptemp.transformed(rotating);
-        p.drawImage(QPoint(x*mapWidth+mapWidth/2-minimaptemp.width()/2,y*mapHeight+mapHeight/2-minimaptemp.height()/2),minimaptemp);
-    break;
-    case 2:
-        minimaptemp=minimap1way;rotating.rotate(270);minimaptemp=minimaptemp.transformed(rotating);
-        p.drawImage(QPoint(x*mapWidth+mapWidth/2-minimaptemp.width()/2,y*mapHeight+mapHeight/2-minimaptemp.height()/2),minimaptemp);
-    break;
-    case 3:
-        minimaptemp=minimap2way2;rotating.rotate(270);minimaptemp=minimaptemp.transformed(rotating);
-        p.drawImage(QPoint(x*mapWidth+mapWidth/2-minimaptemp.width()/2,y*mapHeight+mapHeight/2-minimaptemp.height()/2),minimaptemp);
-    break;
-    case 4:
-        minimaptemp=minimap1way;
-        p.drawImage(QPoint(x*mapWidth+mapWidth/2-minimaptemp.width()/2,y*mapHeight+mapHeight/2-minimaptemp.height()/2),minimaptemp);
-    break;
-    case 5:
-        minimaptemp=minimap2way1;
-        p.drawImage(QPoint(x*mapWidth+mapWidth/2-minimaptemp.width()/2,y*mapHeight+mapHeight/2-minimaptemp.height()/2),minimaptemp);
-    break;
-    case 6:
-        minimaptemp=minimap2way2;
-        p.drawImage(QPoint(x*mapWidth+mapWidth/2-minimaptemp.width()/2,y*mapHeight+mapHeight/2-minimaptemp.height()/2),minimaptemp);
-    break;
-    case 7:
-        minimaptemp=minimap3way;
-        p.drawImage(QPoint(x*mapWidth+mapWidth/2-minimaptemp.width()/2,y*mapHeight+mapHeight/2-minimaptemp.height()/2),minimaptemp);
-    break;
-    case 8:
-        minimaptemp=minimap1way;rotating.rotate(90);minimaptemp=minimaptemp.transformed(rotating);
-        p.drawImage(QPoint(x*mapWidth+mapWidth/2-minimaptemp.width()/2,y*mapHeight+mapHeight/2-minimaptemp.height()/2),minimaptemp);
-    break;
-    case 9:
-        minimaptemp=minimap2way2;rotating.rotate(180);minimaptemp=minimaptemp.transformed(rotating);
-        p.drawImage(QPoint(x*mapWidth+mapWidth/2-minimaptemp.width()/2,y*mapHeight+mapHeight/2-minimaptemp.height()/2),minimaptemp);
-    break;
-    case 10:
-        minimaptemp=minimap2way1;rotating.rotate(90);minimaptemp=minimaptemp.transformed(rotating);
-        p.drawImage(QPoint(x*mapWidth+mapWidth/2-minimaptemp.width()/2,y*mapHeight+mapHeight/2-minimaptemp.height()/2),minimaptemp);
-    break;
-    case 11:
-        minimaptemp=minimap3way;rotating.rotate(270);minimaptemp=minimaptemp.transformed(rotating);
-        p.drawImage(QPoint(x*mapWidth+mapWidth/2-minimaptemp.width()/2,y*mapHeight+mapHeight/2-minimaptemp.height()/2),minimaptemp);
-    break;
-    case 12:
-        minimaptemp=minimap2way2;rotating.rotate(90);minimaptemp=minimaptemp.transformed(rotating);
-        p.drawImage(QPoint(x*mapWidth+mapWidth/2-minimaptemp.width()/2,y*mapHeight+mapHeight/2-minimaptemp.height()/2),minimaptemp);
-    break;
-    case 13:
-        minimaptemp=minimap3way;rotating.rotate(180);minimaptemp=minimaptemp.transformed(rotating);
-        p.drawImage(QPoint(x*mapWidth+mapWidth/2-minimaptemp.width()/2,y*mapHeight+mapHeight/2-minimaptemp.height()/2),minimaptemp);
-    break;
-    case 14:
-        minimaptemp=minimap3way;rotating.rotate(90);minimaptemp=minimaptemp.transformed(rotating);
-        p.drawImage(QPoint(x*mapWidth+mapWidth/2-minimaptemp.width()/2,y*mapHeight+mapHeight/2-minimaptemp.height()/2),minimaptemp);
-    break;
-    case 15:
-        minimaptemp=minimap4way;
-        p.drawImage(QPoint(x*mapWidth+mapWidth/2-minimaptemp.width()/2,y*mapHeight+mapHeight/2-minimaptemp.height()/2),minimaptemp);
-    break;
-    }
+    rotating.rotate(angles[orientation]);
+    const QImage icon=icons.at(shapes[orientation]).transformed(rotating);
+    p.drawImage(QPoint(x*mapWidth+mapWidth/2-icon.width()/2,y*mapHeight+mapHeight/2-icon.height()/2),icon);
 }
 
 QImage MiniMapAll::makeMapTiled(const unsigned int worldWidthMap, const unsigned int worldHeightMap, const unsigned int mapWidth, const unsigned int mapHeight)
@@ -115,17 +58,12 @@ QImage MiniMapAll::makeMapTiled(const unsigned int worldWidthMap, const unsigned
 
     MiniMapAll::minimapboat=QImage(QCoreApplication::applicationDirPath()+"/minimap/boat.png");
 
-    MiniMapAll::minimap1way=QImage(QCoreApplication::applicationDirPath()+"/minimap/minimap-1way.png");
-    MiniMapAll::minimap2way1=QImage(QCoreApplication::applicationDirPath()+"/minimap/minimap-2way1.png");
-    MiniMapAll::minimap2way2=QImage(QCoreApplication::applicationDirPath()+"/minimap/minimap-2way2.png");
-    MiniMapAll::minimap3way=QImage(QCoreApplication::applicationDirPath()+"/minimap/minimap-3way.png");
-    MiniMapAll::minimap4way=QImage(QCoreApplication::applicationDirPath()+"/minimap/minimap-4way.png");
-
-    MiniMapAll::minimap1wayWater=QImage(QCoreApplication::applicationDirPath()+"/minimap/minimap-1way-water.png");
-    MiniMapAll::minimap2way1Water=QImage(QCoreApplication::applicationDirPath()+"/minimap/minimap-2way1-water.png");
-    MiniMapAll::minimap2way2Water=QImage(QCoreApplication::applicationDirPath()+"/minimap/minimap-2way2-water.png");
-    MiniMapAll::minimap3wayWater=QImage(QCoreApplication::applicationDirPath()+"/minimap/minimap-3way-water.png");
-    MiniMapAll::minimap4wayWater=QImage(QCoreApplication::applicationDirPath()+"/minimap/minimap-4way-water.png");
+    std::vector<QImage> roadIcons;
+    std::vector<QImage> waterIcons;
+    std::vector<QImage> undergroundIcons;
+    loadRoadIcons("",roadIcons);
+    loadRoadIcons("-water",waterIcons);
+    loadRoadIcons("-underground",undergroundIcons);
 
     unsigned int indexCity=0;
     while(indexCity<LoadMapAll::cities.size())
@@ -149,7 +87,7 @@ QImage MiniMapAll::makeMapTiled(const unsigned int worldWidthMap, const unsigned
         }
 
         const uint8_t &zoneOrientation=LoadMapAll::mapPathDirection[x+y*mapXCount];
-        drawRoad(zoneOrientation,p,x,y,mapWidth,mapHeight);
+        drawRoad(zoneOrientation,p,x,y,mapWidth,mapHeight,roadIcons);
         p.drawImage(QPoint(x*mapWidth+mapWidth/2-minimapcity.width()/2,y*mapHeight+mapHeight/2-minimapcity.height()/2),minimapcity);
 
         indexCity++;
@@ -164,9 +102,9 @@ QImage MiniMapAll::makeMapTiled(const unsigned int worldWidthMap, const unsigned
         //the colour of the sea route icons: their most frequent OPAQUE pixel. The
         //middle of the icon is transparent, so sampling it drew a black line.
         QColor crossingColor(0,0,0);
-        if(!minimap1wayWater.isNull())
+        if(!waterIcons.front().isNull())
         {
-            const QImage sample=minimap1wayWater.convertToFormat(QImage::Format_ARGB32);
+            const QImage sample=waterIcons.front().convertToFormat(QImage::Format_ARGB32);
             std::map<QRgb,unsigned int> count;
             int pixelY=0;
             while(pixelY<sample.height())
@@ -341,7 +279,12 @@ QImage MiniMapAll::makeMapTiled(const unsigned int worldWidthMap, const unsigned
                 if(LoadMapAll::roadCoordToIndex.find((uint16_t)x)!=LoadMapAll::roadCoordToIndex.cend()
                         && LoadMapAll::roadCoordToIndex.at((uint16_t)x).find((uint16_t)y)!=LoadMapAll::roadCoordToIndex.at((uint16_t)x).cend())
                     water=LoadMapAll::roadCoordToIndex.at((uint16_t)x).at((uint16_t)y).isWater;
-                drawRoad(zoneOrientation,p,x,y,mapWidth,mapHeight,water);
+                if(water)
+                    drawRoad(zoneOrientation,p,x,y,mapWidth,mapHeight,waterIcons);
+                else if(LoadMapAll::isCaveChunk(x,y))
+                    drawRoad(zoneOrientation,p,x,y,mapWidth,mapHeight,undergroundIcons);
+                else
+                    drawRoad(zoneOrientation,p,x,y,mapWidth,mapHeight,roadIcons);
                 //a boat crossing is a PLACE on the world map, like a town: the
                 //route leaves the coast there and comes back on the far shore
                 if(LoadMapAll::roadCoordToIndex.at((uint16_t)x).at((uint16_t)y).isBoat

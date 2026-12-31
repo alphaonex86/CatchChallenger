@@ -84,7 +84,13 @@ Grid VoronioForTiledMapTmx::generateGrid(const unsigned int w, const unsigned in
     g.reserve(size_t(w) * size_t(h));
 
     CustomRandPRNG PRNG;
-    const auto points = PoissonGenerator::GeneratePoissonPoints(num, PRNG, 30, false);
+    //PoissonGenerator allocates ceil(sqrt(2*num)) cells a side: when that root is exact, a
+    //point at 1.0 is written one cell too far
+    int pointCount=num;
+    const int side=(int)(sqrt((double)num/2.0)+0.5);
+    if(2*side*side==num)
+        pointCount++;
+    const auto points = PoissonGenerator::GeneratePoissonPoints(pointCount, PRNG, 30, false);
 
     //the jitter that used to come out of a uniform_real_distribution(-0.75,0.75)
     for(const auto &p : points) {

@@ -134,9 +134,8 @@ MapBrush::MapTemplate MapBrush::tiledMapToMapTemplate(Tiled::Map *templateMap,Ti
                     Tiled::Layer * layer=worldMap.layerAt(worldLayerIndex);
                     if(layer->isObjectGroup())
                     {
-                        Tiled::TileLayer * worldTileLayer=static_cast<Tiled::TileLayer *>(layer);
                         //search into the world map
-                        if(alreadyBlockedLayer.find(worldLayerIndex)==alreadyBlockedLayer.cend() && worldTileLayer->name()==castedLayer->name())
+                        if(alreadyBlockedLayer.find(worldLayerIndex)==alreadyBlockedLayer.cend() && layer->name()==castedLayer->name())
                         {
                             alreadyBlockedLayer.insert(worldLayerIndex);
                             returnedVar.templateLayerNumberToMapLayerNumber[templateLayerIndex]=worldLayerIndex;

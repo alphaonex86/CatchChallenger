@@ -153,10 +153,9 @@ void TerrainFlattener::shape(const float x,const float y,float &height,float &mo
                 }
                 index++;
             }
-            //the ramp of a PORT leaves the water alone too: pulling the coast
-            //just outside the town up to the town level cut the bay off from the
-            //sea it belongs to
-            if(best!=NULL && !(best->keepWater && sampleIsWater(height)))
+            //the ramp never fills the water: the sea routes are planned on it before
+            //the towns are flattened
+            if(best!=NULL && !sampleIsWater(height))
             {
                 height=height*(1.0-bestWeight)+best->height*bestWeight;
                 moisure=moisure*(1.0-bestWeight)+best->moisure*bestWeight;

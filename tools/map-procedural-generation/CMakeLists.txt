@@ -31,11 +31,19 @@ add_executable(map-procedural-generation
     LoadMapRoad.cpp
     LoadMapLayout.cpp
     LoadMapSea.cpp
+    LoadMapCheck.cpp
+    LoadMapSelfTest.cpp
 )
 
 target_compile_definitions(map-procedural-generation PRIVATE
     MAPPROCEDURALGENFULL
 )
+
+# --selftest and --fuzz <count>; OFF compiles them out
+option(MAPGEN_SELFTEST "Self tests and fuzzing in the map generator" ON)
+if(MAPGEN_SELFTEST)
+    target_compile_definitions(map-procedural-generation PRIVATE MAPGEN_SELFTEST)
+endif()
 
 target_link_libraries(map-procedural-generation PRIVATE
     map_procgen_terrain_lib
@@ -84,4 +92,5 @@ list(APPEND CC_RUNTIME_STAGE_COMMANDS
 add_custom_target(map-procedural-generation-runtime ALL
     ${CC_RUNTIME_STAGE_COMMANDS}
     COMMENT "Staging template/ skin/ tileset/ and the inputs next to the binary")
-add_dependencies(map-procedural-generation-runtime map-procedural-generation)
+# this way round: building only the binary stages its inputs too
+add_dependencies(map-procedural-generation map-procedural-generation-runtime)

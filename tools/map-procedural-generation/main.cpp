@@ -24,6 +24,7 @@
 #include "../map-procedural-generation-terrain/MiniMap.h"
 #include "SettingsAll.h"
 #include "LoadMapAll.h"
+#include "LoadMapSelfTest.h"
 #include "PartialMap.h"
 #include "MiniMapAll.h"
 #include "TerrainFlattener.h"
@@ -99,6 +100,23 @@ int main(int argc, char *argv[])
                 datapackPath=args.at(ai+1);
                 ai++;
             }
+#ifdef MAPGEN_SELFTEST
+            else if(args.at(ai)=="--selftest")
+                return mapGeneratorSelfTest()?0:1;
+            else if(args.at(ai)=="--fuzz")
+            {
+                bool countOk=(ai+1<args.size());
+                bool seedOk=true;
+                const unsigned int count=countOk?args.at(ai+1).toUInt(&countOk):0;
+                const unsigned int firstSeed=(ai+2<args.size())?args.at(ai+2).toUInt(&seedOk):1;
+                if(!countOk || !seedOk || count==0)
+                {
+                    std::cerr << "usage: --fuzz <count> [first seed]" << std::endl;
+                    return 1;
+                }
+                return mapGeneratorFuzz(count,firstSeed)?0:1;
+            }
+#endif
             ai++;
         }
     }
@@ -284,6 +302,13 @@ int main(int argc, char *argv[])
                 LoadMapAll::addCity(tiledMap,gridCity,config.citiesNames,config.mapXCount,config.mapYCount,config.maxCityLinks,config.cityRadius,
                                     levelmap,config.levelmapscale,config.levelmapmin,config.levelmapmax,config);
                 qDebug("place cities took %lld ms", t.elapsed());
+                if(LoadMapAll::cities.size()<2)
+                {
+                    std::cerr << "this world holds " << LoadMapAll::cities.size()
+                              << " town(s), at least 2 are needed: raise [General] mapXCount/mapYCount or change the seed"
+                              << std::endl;
+                    return 1;
+                }
                 //Now that the towns are known, FLATTEN the terrain under each of
                 //them and sample the terrain AGAIN, this time drawing it: a town cut
                 //in half by two terrains looks wrong, and the gradient restarting at
@@ -375,13 +400,6 @@ int main(int argc, char *argv[])
             //both shores of every boat crossing are painted now: point each
             //teleport at the cell the other side moored on
             LoadMapAll::wireBoatCrossings();
-            //template/on-<terrain>/ decorations, BEFORE the vegetation so each one
-            //can mask the trees off its own footprint
-            {
-                t.start();
-                LoadMapAll::addTerrainDecorations(tiledMap,config);
-                qDebug("terrain decorations took %lld ms", t.elapsed());
-            }
             if(config.dovegetation)
             {
                 //Keep towns readable like the hand-made reference (open interior +
@@ -396,11 +414,20 @@ int main(int argc, char *argv[])
                 //A cave chunk keeps NATURAL vegetation everywhere (the cave is
                 //interior-only), its mouth pockets are masked at carve time.
                 t.start();
+                LoadMapAll::growClosedSides(tiledMap,config);
+                LoadMapAll::dropThinWoods(tiledMap,config);
+                std::cout << "woods: " << LoadMapAll::fillUnreachableGround(tiledMap,config)
+                          << " cell(s) of clearing nobody can reach given back to the trees" << std::endl;
                 MapPlants::addVegetation(tiledMap,VoronioForTiledMapTmx::voronoiMap);
                 //a tree canopy (WalkBehind) must never hide a city sign
                 LoadMapAll::reassertCitySigns(tiledMap);
                 qDebug("Vegetation took %lld ms", t.elapsed());
             }
+            //template/on-<terrain>/ decorations, AFTER the trees: they only take ground
+            //left open on the way of the player, never a hole in the forest
+            t.start();
+            LoadMapAll::addTerrainDecorations(tiledMap,config);
+            qDebug("terrain decorations took %lld ms", t.elapsed());
             t.start();
             //flavour townsfolk on the open city ground: LAST pass, after the
             //buildings AND after the vegetation, else a tree brushed on the city
@@ -454,6 +481,20 @@ int main(int argc, char *argv[])
                 //running it a second time closes exactly what the repairs made
                 //reachable and nothing else.
                 LoadMapAll::closeSeaAccess(tiledMap,config);
+                std::cout << "cliffs: " << LoadMapAll::closeCliffs(tiledMap,config)
+                          << " cell(s) closed again after the repairs" << std::endl;
+                //the player is guided: every way ends on trees, rock or a cliff
+                if(!LoadMapAll::checkMapBorders(tiledMap,config,walkErrors))
+                {
+                    std::cerr << walkErrors.size() << " map(s) open on nothing, nothing was generated:" << std::endl;
+                    unsigned int errorIndex=0;
+                    while(errorIndex<walkErrors.size() && errorIndex<20)
+                    {
+                        std::cerr << "  " << walkErrors.at(errorIndex) << std::endl;
+                        errorIndex++;
+                    }
+                    return 1;
+                }
                 //...and no way out into the OPEN SEA, measured by flooding the
                 //world from the towns the way the player moves.
                 if(!LoadMapAll::checkSeaClosed(tiledMap,config,walkErrors))

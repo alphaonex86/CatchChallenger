@@ -19,6 +19,26 @@
 #include <QCoreApplication>
 #include <QDebug>
 
+//in a map of a sea route, or beside one: the terrain of the town must not fill it
+static bool touchesWaterRoute(const unsigned int cityX,const unsigned int cityY,const unsigned int mapXCount)
+{
+    unsigned int routeIndex=0;
+    while(routeIndex<LoadMapAll::waterRoutes.size())
+    {
+        const std::vector<unsigned int> &chunks=LoadMapAll::waterRoutes.at(routeIndex).chunks;
+        unsigned int index=0;
+        while(index<chunks.size())
+        {
+            if(abs((int)(chunks.at(index)%mapXCount)-(int)cityX)<=1
+                    && abs((int)(chunks.at(index)/mapXCount)-(int)cityY)<=1)
+                return true;
+            index++;
+        }
+        routeIndex++;
+    }
+    return false;
+}
+
 void LoadMapAll::addCityFlatZones(TerrainFlattener &flattener,const unsigned int worldWidth,const unsigned int worldHeight,
                                   const SettingsAll::SettingsExtra &config)
 {
@@ -133,9 +153,10 @@ void LoadMapAll::addCityFlatZones(TerrainFlattener &flattener,const unsigned int
             const float flatHeight=heightSum[bestHeight]/(float)heightCount[bestHeight];
             const float flatMoisure=moisureSum[bestMoisure]/(float)moisureCount[bestMoisure];
             const unsigned int flatIndex=flattener.addPolygon(polygon,flatHeight,flatMoisure,config.cityFlattenFalloff);
-            //a PORT keeps its bay, every other town is flattened whole
-            if(indexCity<portCity.size())
-                flattener.setKeepWater(flatIndex,portCity.at(indexCity)!=0);
+            //a PORT and a town beside a sea route keep their water, every other town is
+            //flattened whole
+            const bool port=(indexCity<portCity.size() && portCity.at(indexCity)!=0);
+            flattener.setKeepWater(flatIndex,port || touchesWaterRoute(city.x,city.y,config.mapXCount));
             std::unordered_set<unsigned int>::const_iterator zoneIterator=paintingZones.cbegin();
             while(zoneIterator!=paintingZones.cend())
             {

@@ -209,6 +209,36 @@ def test_map_generator_checkers(failed_cases):
             log_fail(name, f"rc={r.returncode}: {summary}" + "".join("\n    " + l for l in bad))
 
 
+MAP_GENERATOR_RUNS = [("map generator selftest", ["--selftest"]),
+                      ("map generator fuzz", ["--fuzz", "24", "1"])]
+
+
+def test_map_generator_runs(failed_cases):
+    """The checks built in the generator (MAPGEN_SELFTEST) and 24 whole worlds of
+    different sizes and settings, each one refused by its own guards when broken."""
+    build_dir = build_paths.src_to_build(MAP_GENERATOR_DIR, ROOT, "build",
+                                         "testing" + diagnostic.build_dir_suffix(DIAG))
+    binary = os.path.join(build_dir, "map-procedural-generation")
+    for name, args in MAP_GENERATOR_RUNS:
+        if not should_run(name, failed_cases):
+            continue
+        if not os.path.exists(binary):
+            log_fail(name, f"{binary} is not built")
+            continue
+        try:
+            r = subprocess.run([binary] + args, cwd=build_dir, capture_output=True,
+                               text=True, timeout=600)
+        except subprocess.TimeoutExpired:
+            log_fail(name, "timeout after 600s")
+            continue
+        lines = (r.stdout + r.stderr).strip().splitlines()
+        if r.returncode == 0:
+            log_pass(name, lines[-1] if lines else "")
+        else:
+            bad = [l for l in lines if l.startswith("[FAIL]")][:8] or lines[-3:]
+            log_fail(name, f"rc={r.returncode}" + "".join("\n    " + l for l in bad))
+
+
 def main():
     print(f"\n{C_CYAN}{'='*60}")
     print("  CatchChallenger — Tools Compilation Testing")
@@ -244,7 +274,7 @@ def main():
     # Remote count comes from the same per-node iteration start_remote_builds
     # uses, so disabled/added nodes update the total automatically.
     remote_build_count = count_remote_tests(remote_pro_rels, diag=DIAG)
-    total_expected[0] = len(pro_files) + remote_build_count + 1 + len(generated_datapacks())
+    total_expected[0] = len(pro_files) + remote_build_count + 1 + len(generated_datapacks()) + len(MAP_GENERATOR_RUNS)
     log_info(f"total expected: {total_expected[0]} ({len(pro_files)} local + {remote_build_count} remote)")
 
     if diagnostic.is_active(DIAG):
@@ -264,6 +294,7 @@ def main():
         print()
 
     test_map_generator_checkers(failed_cases)
+    test_map_generator_runs(failed_cases)
 
 # collect remote results
     if failed_cases is None:

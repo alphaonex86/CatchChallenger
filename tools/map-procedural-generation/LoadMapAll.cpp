@@ -64,8 +64,10 @@ LoadMapAll::CityHole LoadMapAll::cityHole(const CityType &type,const unsigned in
         hole.width=maxWidth;
     if(hole.height>maxHeight)
         hole.height=maxHeight;
-    //centered, and on an EVEN offset so the hole aligns with the scale-2 grid the
+    //centered, EVEN offset and size so the hole aligns with the scale-2 grid the
     //placement works on (an odd offset made a footprint spill one cell further)
+    hole.width&=~1u;
+    hole.height&=~1u;
     hole.x=((mapWidth-hole.width)/2)&~1u;
     hole.y=((mapHeight-hole.height)/2)&~1u;
     return hole;
@@ -206,6 +208,18 @@ static unsigned int floodChunkComponents(const std::vector<unsigned char> &block
     return componentCount;
 }
 
+//THE SEA WALL IS NEVER OPENED, and nobody swims in the sea behind it
+static bool isClosedSea(const Tiled::TileLayer * const waterLayer,const unsigned int x,const unsigned int y)
+{
+    if(waterLayer==NULL)
+        return false;
+    const unsigned int cell=x+y*(unsigned int)waterLayer->width();
+    if(!LoadMapAll::seaWallCells.empty() && LoadMapAll::seaWallCells.at(cell)!=0)
+        return true;
+    return !LoadMapAll::seaAllowedCells.empty() && LoadMapAll::seaAllowedCells.at(cell)==0
+            && waterLayer->cellAt(x,y).tile()!=NULL;
+}
+
 //Carve a walkable corridor from any cell of component `fromComponent` to the cell
 //`toCell`, and open it for real on the map: the Collisions of the crossed cells
 //are cleared, whatever hangs above the player with them, and the ground is filled
@@ -316,38 +330,10 @@ static bool carveChunkCorridor(Tiled::Map &worldMap,const std::vector<Tiled::Til
                     if(nextX>=0 && nextY>=0 && nextX<(int)mapWidth && nextY<(int)mapHeight)
                     {
                         const unsigned int next=(unsigned int)nextX+(unsigned int)nextY*mapWidth;
-                        //THE SEA WALL IS NEVER OPENED. A repair that cut through it
-                        //would hand the player the open sea, which is exactly what
-                        //the rock is there to stop: the corridor goes round it.
-                        //what the caller forbids, chunk-local: the ON FOOT repair
-                        //of a boat quay forbids the water. Without it the corridor
-                        //happily "opened" a way through the harbour — clearing
-                        //nothing, filling nothing (water needs no ground), so the
-                        //quay stayed walled off and the pass ate a tile of the boat.
-                        bool wallCell=false;
-                        if(forbidden!=NULL)
-                            if(forbidden->at(next)!=0)
-                                wallCell=true;
-                        if(!wallCell)
-                        {
-                            const unsigned int worldCell=(x0+(unsigned int)nextX)
-                                    +(y0+(unsigned int)nextY)*(unsigned int)worldMap.width();
-                            if(!LoadMapAll::seaWallCells.empty()
-                                    && worldCell<LoadMapAll::seaWallCells.size())
-                                if(LoadMapAll::seaWallCells.at(worldCell)!=0)
-                                    wallCell=true;
-                            //...and never over the CLOSED SEA either. The flood
-                            //walks water because water is walkable, so a corridor
-                            //happily ran over the sea the rock closes — and the
-                            //ground it opened on the far side became a new way in.
-                            if(!wallCell && !LoadMapAll::seaAllowedCells.empty()
-                                    && worldCell<LoadMapAll::seaAllowedCells.size()
-                                    && waterLayer!=NULL)
-                                if(LoadMapAll::seaAllowedCells.at(worldCell)==0
-                                        && waterLayer->cellAt(x0+(unsigned int)nextX,
-                                                              y0+(unsigned int)nextY).tile()!=NULL)
-                                    wallCell=true;
-                        }
+                        //what the caller forbids: the ON FOOT repair of a boat quay
+                        //must not go through the harbour
+                        const bool wallCell=(forbidden!=NULL && forbidden->at(next)!=0)
+                                || isClosedSea(waterLayer,x0+(unsigned int)nextX,y0+(unsigned int)nextY);
                         const unsigned int stepCost=(component.at(next)==walkNoComponent)?costBlocked:costOpen;
                         if(!wallCell && cost.at(cell)+stepCost<cost.at(next))
                         {
@@ -389,6 +375,7 @@ static bool carveChunkCorridor(Tiled::Map &worldMap,const std::vector<Tiled::Til
         //belongs to is removed entirely, every cell of it on every layer.
         if(MapPlants::removePlantAt(worldMap,tileX,tileY))
             carvedPlants++;
+        LoadMapAll::markKeepClear(worldMap,tileX,tileY);
         unsigned int layerIndex=0;
         while(layerIndex<collisionLayers.size())
         {
@@ -422,6 +409,55 @@ static bool carveChunkCorridor(Tiled::Map &worldMap,const std::vector<Tiled::Til
         walkCell=parent.at((unsigned int)walkCell);
     }
     return true;
+}
+
+//the biggest part of a map a repair may join: neither the sea wall nor the closed sea is
+//ever opened, so what they cut off stays cut off. A ferry is reached ON FOOT.
+static bool hasBoat(const unsigned int chunkX,const unsigned int chunkY)
+{
+    return LoadMapAll::boatLandingCells.find(std::pair<uint16_t,uint16_t>((uint16_t)chunkX,(uint16_t)chunkY))
+            !=LoadMapAll::boatLandingCells.cend();
+}
+
+static void joinableCells(const Tiled::TileLayer * const waterLayer,
+                          const unsigned int chunkX,const unsigned int chunkY,
+                          const unsigned int mapWidth,const unsigned int mapHeight,
+                          const bool onFoot,std::vector<unsigned char> &joinable)
+{
+    std::vector<unsigned char> forbidden(mapWidth*mapHeight,0);
+    unsigned int cell=0;
+    while(cell<forbidden.size())
+    {
+        const unsigned int x=chunkX*mapWidth+cell%mapWidth;
+        const unsigned int y=chunkY*mapHeight+cell/mapWidth;
+        if(isClosedSea(waterLayer,x,y)
+                || (onFoot && waterLayer!=NULL && waterLayer->cellAt(x,y).tile()!=NULL))
+            forbidden[cell]=1;
+        cell++;
+    }
+    std::vector<uint16_t> component;
+    const unsigned int componentCount=floodChunkComponents(forbidden,mapWidth,mapHeight,component);
+    std::vector<unsigned int> size(componentCount,0);
+    unsigned int biggest=0;
+    cell=0;
+    while(cell<component.size())
+    {
+        if(component.at(cell)!=walkNoComponent)
+        {
+            size[component.at(cell)]++;
+            if(size.at(component.at(cell))>size.at(biggest))
+                biggest=component.at(cell);
+        }
+        cell++;
+    }
+    joinable.assign(component.size(),0);
+    cell=0;
+    while(cell<component.size())
+    {
+        if(component.at(cell)!=walkNoComponent && component.at(cell)==biggest)
+            joinable[cell]=1;
+        cell++;
+    }
 }
 
 //A BORDER IS CROSSED ON A PAIR OF CELLS, one on each map. The engine keeps the
@@ -473,6 +509,11 @@ static unsigned int openBorderPairs(Tiled::Map &worldMap,
                 if(linked && nextChunkX<setting.mapXCount && nextChunkY<setting.mapYCount)
                 {
                     const unsigned int lineLength=toTheRight?mapHeight:mapWidth;
+                    std::vector<unsigned char> hereGround;
+                    std::vector<unsigned char> thereGround;
+                    const bool onFoot=hasBoat(chunkX,chunkY) || hasBoat(nextChunkX,nextChunkY);
+                    joinableCells(waterLayer,chunkX,chunkY,mapWidth,mapHeight,onFoot,hereGround);
+                    joinableCells(waterLayer,nextChunkX,nextChunkY,mapWidth,mapHeight,onFoot,thereGround);
                     int bestIndex=-1;
                     int bestScore=-1;
                     unsigned int step=0;
@@ -493,8 +534,8 @@ static unsigned int openBorderPairs(Tiled::Map &worldMap,
                             thereX=nextChunkX*mapWidth+step;
                             thereY=nextChunkY*mapHeight;
                         }
-                        bool hereBlocked=false;
-                        bool thereBlocked=false;
+                        bool hereBlocked=LoadMapAll::isBehindCliff(worldMap,setting,hereX,hereY);
+                        bool thereBlocked=LoadMapAll::isBehindCliff(worldMap,setting,thereX,thereY);
                         unsigned int layerIndex=0;
                         while(layerIndex<collisionLayers.size())
                         {
@@ -504,13 +545,9 @@ static unsigned int openBorderPairs(Tiled::Map &worldMap,
                                 thereBlocked=true;
                             layerIndex++;
                         }
-                        //the sea wall is not a candidate: opening it is opening the
-                        //open sea, which is the one thing it exists to stop
-                        bool wall=false;
-                        if(!LoadMapAll::seaWallCells.empty())
-                            if(LoadMapAll::seaWallCells.at(hereX+hereY*worldWidth)!=0
-                                    || LoadMapAll::seaWallCells.at(thereX+thereY*worldWidth)!=0)
-                                wall=true;
+                        const unsigned int hereCell=hereX%mapWidth+hereY%mapHeight*mapWidth;
+                        const unsigned int thereCell=thereX%mapWidth+thereY%mapHeight*mapWidth;
+                        const bool wall=(hereGround.at(hereCell)==0 || thereGround.at(thereCell)==0);
                         if(!wall)
                         {
                             //an open pair wins outright; else the fewer walls to cut
@@ -553,6 +590,7 @@ static unsigned int openBorderPairs(Tiled::Map &worldMap,
                                 tileY=(side==0)?(chunkY*mapHeight+mapHeight-1):(nextChunkY*mapHeight);
                             }
                             MapPlants::removePlantAt(worldMap,tileX,tileY);
+                            LoadMapAll::markKeepClear(worldMap,tileX,tileY);
                             unsigned int layerIndex=0;
                             while(layerIndex<collisionLayers.size())
                             {
@@ -773,6 +811,9 @@ bool LoadMapAll::checkWalkability(Tiled::Map &worldMap, const SettingsAll::Setti
                                     cellBlocked=1;
                                 layerIndex++;
                             }
+                            if(cellBlocked==0 && (isBehindCliff(worldMap,setting,tileX,tileY)
+                                                  || isClosedSea(waterLayer,tileX,tileY)))
+                                cellBlocked=1;
                             blocked[localX+localY*mapWidth]=cellBlocked;
                             localX++;
                         }
@@ -862,6 +903,27 @@ bool LoadMapAll::checkWalkability(Tiled::Map &worldMap, const SettingsAll::Setti
                         //a cave chunk is the one case where the sides are MEANT to
                         //be separated: each must reach the cave mouth on its own
                         //side, and nothing more
+                        //IN FRONT of each mouth: the mouth itself is a wall that is
+                        //pushed, a corridor carved up to it would open the cliff
+                        std::vector<std::pair<unsigned int,unsigned int> > doors;
+                        const std::map<std::pair<uint16_t,uint16_t>,CavePlan>::const_iterator plan=
+                                cavePlans.find(std::pair<uint16_t,uint16_t>(chunkX,chunkY));
+                        unsigned int planSideIndex=0;
+                        while(plan!=cavePlans.cend() && planSideIndex<4)
+                        {
+                            const CavePlanSide &planSide=plan->second.sides[planSideIndex];
+                            if(planSide.used!=0)
+                            {
+                                doors.push_back(std::pair<unsigned int,unsigned int>(planSide.landX,planSide.landY));
+                                if(reportPass && blocked.at(planSide.mouthX+planSide.mouthY*mapWidth)==0)
+                                {
+                                    errors.push_back(chunkName+": the cave mouth at "+std::to_string(planSide.mouthX)
+                                                     +","+std::to_string(planSide.mouthY)+" was carved open");
+                                    brokenBorders++;
+                                }
+                            }
+                            planSideIndex++;
+                        }
                         lineIndex=0;
                         while(lineIndex<lines.size())
                         {
@@ -873,18 +935,14 @@ bool LoadMapAll::checkWalkability(Tiled::Map &worldMap, const SettingsAll::Setti
                                 const std::pair<unsigned int,unsigned int> &middleCell=
                                         lines.at(lineIndex).at(lines.at(lineIndex).size()/2);
                                 bool reachesAMouth=false;
-                                if(doorCells.find(chunk)!=doorCells.cend())
+                                unsigned int doorIndex=0;
+                                while(doorIndex<doors.size())
                                 {
-                                    const std::vector<std::pair<unsigned int,unsigned int> > &doors=doorCells.at(chunk);
-                                    unsigned int doorIndex=0;
-                                    while(doorIndex<doors.size())
-                                    {
-                                        const unsigned int doorCell=doors.at(doorIndex).first+doors.at(doorIndex).second*mapWidth;
-                                        if(sideComponents.at(lineIndex).find(component.at(doorCell))
-                                                !=sideComponents.at(lineIndex).cend())
-                                            reachesAMouth=true;
-                                        doorIndex++;
-                                    }
+                                    const unsigned int doorCell=doors.at(doorIndex).first+doors.at(doorIndex).second*mapWidth;
+                                    if(sideComponents.at(lineIndex).find(component.at(doorCell))
+                                            !=sideComponents.at(lineIndex).cend())
+                                        reachesAMouth=true;
+                                    doorIndex++;
                                 }
                                 if(!reachesAMouth)
                                 {
@@ -892,22 +950,18 @@ bool LoadMapAll::checkWalkability(Tiled::Map &worldMap, const SettingsAll::Setti
                                     //the two sides would let the player walk around
                                     //the cave, which is the point of the chunk
                                     int nearestMouth=-1;
-                                    if(doorCells.find(chunk)!=doorCells.cend())
+                                    unsigned int doorIndex=0;
+                                    while(doorIndex<doors.size())
                                     {
-                                        const std::vector<std::pair<unsigned int,unsigned int> > &doors=doorCells.at(chunk);
-                                        unsigned int doorIndex=0;
-                                        while(doorIndex<doors.size())
-                                        {
-                                            const unsigned int doorCell=doors.at(doorIndex).first
-                                                    +doors.at(doorIndex).second*mapWidth;
-                                            if(nearestMouth<0
-                                                    || (abs((int)(doorCell%mapWidth)-(int)middleCell.first)
-                                                        +abs((int)(doorCell/mapWidth)-(int)middleCell.second))
-                                                       <(abs((int)((unsigned int)nearestMouth%mapWidth)-(int)middleCell.first)
-                                                         +abs((int)((unsigned int)nearestMouth/mapWidth)-(int)middleCell.second)))
-                                                nearestMouth=(int)doorCell;
-                                            doorIndex++;
-                                        }
+                                        const unsigned int doorCell=doors.at(doorIndex).first
+                                                +doors.at(doorIndex).second*mapWidth;
+                                        if(nearestMouth<0
+                                                || (abs((int)(doorCell%mapWidth)-(int)middleCell.first)
+                                                    +abs((int)(doorCell/mapWidth)-(int)middleCell.second))
+                                                   <(abs((int)((unsigned int)nearestMouth%mapWidth)-(int)middleCell.first)
+                                                     +abs((int)((unsigned int)nearestMouth/mapWidth)-(int)middleCell.second)))
+                                            nearestMouth=(int)doorCell;
+                                        doorIndex++;
                                     }
                                     if(!reportPass && nearestMouth>=0 && !sideComponents.at(lineIndex).empty())
                                         repaired|=carveChunkCorridor(worldMap,collisionLayers,component,
@@ -946,11 +1000,34 @@ bool LoadMapAll::checkWalkability(Tiled::Map &worldMap, const SettingsAll::Setti
                             {
                                 const std::pair<unsigned int,unsigned int> &middle=
                                         lines.at(lineIndex).at(lines.at(lineIndex).size()/2);
-                                const unsigned int cell=middle.first+middle.second*mapWidth;
+                                //any open part of this side will do: one of them may be
+                                //cut off by a sea nobody is allowed on
                                 if(!reportPass)
-                                    repaired|=carveChunkCorridor(worldMap,collisionLayers,component,
-                                                                 *sideComponents.at(0).cbegin(),cell,
-                                                                 chunkX,chunkY,mapWidth,mapHeight);
+                                {
+                                    bool joined=false;
+                                    std::set<uint16_t> tried;
+                                    unsigned int lineCell=0;
+                                    while(lineCell<lines.at(lineIndex).size() && !joined)
+                                    {
+                                        const unsigned int cell=lines.at(lineIndex).at(lineCell).first
+                                                +lines.at(lineIndex).at(lineCell).second*mapWidth;
+                                        if(component.at(cell)!=walkNoComponent
+                                                && tried.insert(component.at(cell)).second)
+                                        {
+                                            std::set<uint16_t>::const_iterator fromIterator=
+                                                    sideComponents.at(0).cbegin();
+                                            while(fromIterator!=sideComponents.at(0).cend() && !joined)
+                                            {
+                                                joined=carveChunkCorridor(worldMap,collisionLayers,component,
+                                                                          *fromIterator,cell,
+                                                                          chunkX,chunkY,mapWidth,mapHeight);
+                                                ++fromIterator;
+                                            }
+                                        }
+                                        lineCell++;
+                                    }
+                                    repaired|=joined;
+                                }
                                 else
                                 {
                                     errors.push_back(chunkName+": the border side through "+
@@ -1592,21 +1669,13 @@ static bool chunkCanMoorShip(const unsigned int &chunk,const unsigned int &mapXC
                         allWater=false;
                     else
                     {
-                        //a SIDE against the land, never a corner
-                        const int stepX[4]={-1,1,0,0};
-                        const int stepY[4]={0,0,-1,1};
-                        unsigned int direction=0;
-                        while(direction<4)
-                        {
-                            const unsigned int neighbourX=(unsigned int)((int)tileX+stepX[direction]);
-                            const unsigned int neighbourY=(unsigned int)((int)tileY+stepY[direction]);
-                            if(neighbourX<worldWidth
-                                    && neighbourY<LoadMapAll::waterBodyOfTile.size()/worldWidth)
-                                if(LoadMapAll::waterBodyOfTile.at(neighbourX+neighbourY*worldWidth)
-                                        ==LoadMapAll::waterNoBody)
-                                    touchesLand=true;
-                            direction++;
-                        }
+                        //by its LENGTH, the way addSeaContent looks for the berth
+                        if((shipRow==0 && LoadMapAll::waterBodyOfTile.at(tileX+(tileY-1)*worldWidth)
+                                            ==LoadMapAll::waterNoBody)
+                                || (shipRow+1==shipHeight
+                                    && LoadMapAll::waterBodyOfTile.at(tileX+(tileY+1)*worldWidth)
+                                            ==LoadMapAll::waterNoBody))
+                            touchesLand=true;
                     }
                     shipColumn++;
                 }
@@ -1619,6 +1688,193 @@ static bool chunkCanMoorShip(const unsigned int &chunk,const unsigned int &mapXC
         localY++;
     }
     return false;
+}
+
+//the last map of the branch down to the sea, the one the beach is on
+static unsigned int landEnd(const unsigned int endChunk,const unsigned int harbour,
+                            const std::vector<int> &harbourParent)
+{
+    unsigned int chunk=endChunk;
+    while(harbourParent.at(chunk)>=0 && (unsigned int)harbourParent.at(chunk)!=harbour)
+        chunk=(unsigned int)harbourParent.at(chunk);
+    return chunk;
+}
+
+static unsigned int chunkDistance(const unsigned int chunkA,const unsigned int chunkB,const unsigned int mapXCount)
+{
+    return (unsigned int)(abs((int)(chunkA%mapXCount)-(int)(chunkB%mapXCount))
+                          +abs((int)(chunkA/mapXCount)-(int)(chunkB/mapXCount)));
+}
+
+static bool shareWater(const std::set<uint16_t> &bodiesA,const std::set<uint16_t> &bodiesB)
+{
+    std::set<uint16_t>::const_iterator bodyIterator=bodiesA.cbegin();
+    while(bodyIterator!=bodiesA.cend())
+    {
+        if(bodiesB.find(*bodyIterator)!=bodiesB.cend())
+            return true;
+        ++bodyIterator;
+    }
+    return false;
+}
+
+//can the player walk over that side of the map? side: left, right, top, bottom
+static bool landJoinsChunks(const unsigned int chunk,const unsigned int side,const unsigned int mapXCount,
+                            const unsigned int mapWidth,const unsigned int mapHeight,const unsigned int worldWidth)
+{
+    const unsigned int x0=(chunk%mapXCount)*mapWidth;
+    const unsigned int y0=(chunk/mapXCount)*mapHeight;
+    const bool vertical=(side<2);
+    const unsigned int length=vertical?mapHeight:mapWidth;
+    unsigned int index=0;
+    while(index<length)
+    {
+        unsigned int x=x0+index;
+        unsigned int y=y0+index;
+        unsigned int across=worldWidth;
+        if(vertical)
+        {
+            x=(side==0)?x0-1:x0+mapWidth-1;
+            across=1;
+        }
+        else
+            y=(side==2)?y0-1:y0+mapHeight-1;
+        const unsigned int cell=x+y*worldWidth;
+        if(LoadMapAll::waterBodyOfTile.at(cell)==LoadMapAll::waterNoBody
+                && LoadMapAll::waterBodyOfTile.at(cell+across)==LoadMapAll::waterNoBody)
+            return true;
+        index++;
+    }
+    return false;
+}
+
+//can the lane be swum, tile by tile? From a beach of the first two chunks of the route to
+//a beach of the last two, the same rule addSeaContent draws the lane with.
+static bool waterJoinsBeaches(const std::vector<unsigned int> &route,const unsigned int mapXCount,
+                              const unsigned int mapWidth,const unsigned int mapHeight,
+                              const unsigned int worldWidth)
+{
+    const int stepX[4]={-1,1,0,0};
+    const int stepY[4]={0,0,-1,1};
+    const unsigned int worldHeight=(unsigned int)LoadMapAll::waterBodyOfTile.size()/worldWidth;
+    std::map<unsigned int,int> position;
+    unsigned int index=0;
+    while(index<route.size())
+    {
+        position[route.at(index)]=(int)index;
+        index++;
+    }
+    std::vector<unsigned char> seen(LoadMapAll::waterBodyOfTile.size(),0);
+    std::vector<unsigned int> queue;
+    //pass 0 finds the beaches of the start, pass 1 floods from them
+    unsigned int pass=0;
+    while(pass<2)
+    {
+        unsigned int queueIndex=0;
+        const unsigned int cellCount=(pass==0)?2*mapWidth*mapHeight:0;
+        while(queueIndex<cellCount || (pass==1 && queueIndex<queue.size()))
+        {
+            unsigned int cell=0;
+            if(pass==0)
+            {
+                const unsigned int chunk=route.at(queueIndex/(mapWidth*mapHeight));
+                const unsigned int local=queueIndex%(mapWidth*mapHeight);
+                cell=chunk%mapXCount*mapWidth+local%mapWidth
+                        +(chunk/mapXCount*mapHeight+local/mapWidth)*worldWidth;
+            }
+            else
+                cell=queue.at(queueIndex);
+            const int x=(int)(cell%worldWidth);
+            const int y=(int)(cell/worldWidth);
+            const int chunkPosition=position.at((unsigned int)x/mapWidth+(unsigned int)y/mapHeight*mapXCount);
+            bool beach=false;
+            unsigned int direction=0;
+            while(direction<4 && LoadMapAll::waterBodyOfTile.at(cell)!=LoadMapAll::waterNoBody)
+            {
+                const int nextX=x+stepX[direction];
+                const int nextY=y+stepY[direction];
+                if(nextX>=0 && nextY>=0 && nextX<(int)worldWidth && nextY<(int)worldHeight)
+                {
+                    const unsigned int next=(unsigned int)nextX+(unsigned int)nextY*worldWidth;
+                    const std::map<unsigned int,int>::const_iterator nextPosition=
+                            position.find((unsigned int)nextX/mapWidth+(unsigned int)nextY/mapHeight*mapXCount);
+                    if(LoadMapAll::waterBodyOfTile.at(next)==LoadMapAll::waterNoBody)
+                    {
+                        if(nextPosition!=position.cend())
+                            beach=true;
+                    }
+                    else if(pass==1 && seen.at(next)==0 && nextPosition!=position.cend()
+                            && abs(nextPosition->second-chunkPosition)<=1)
+                    {
+                        seen[next]=1;
+                        queue.push_back(next);
+                    }
+                }
+                direction++;
+            }
+            if(beach && pass==0)
+            {
+                seen[cell]=1;
+                queue.push_back(cell);
+            }
+            if(beach && pass==1 && chunkPosition+2>=(int)route.size())
+                return true;
+            queueIndex++;
+        }
+        pass++;
+    }
+    return false;
+}
+
+//the maps joined by roads are ONE group; a town no road reached is a group of its own,
+//else nothing would ever join it. Returns how many groups there are.
+static unsigned int groupLinkedChunks(const unsigned int mapXCount,const unsigned int mapYCount,
+                                      std::vector<unsigned int> &groupOfChunk)
+{
+    static const unsigned int noGroup=0xFFFFFFFF;
+    const int stepX[4]={-1,1,0,0};
+    const int stepY[4]={0,0,-1,1};
+    const LoadMapAll::Orientation bit[4]={LoadMapAll::Orientation_left,LoadMapAll::Orientation_right,
+                                          LoadMapAll::Orientation_top,LoadMapAll::Orientation_bottom};
+    unsigned int groupCount=0;
+    groupOfChunk.assign(mapXCount*mapYCount,noGroup);
+    unsigned int startChunk=0;
+    while(startChunk<mapXCount*mapYCount)
+    {
+        if(groupOfChunk.at(startChunk)==noGroup
+                && (LoadMapAll::mapPathDirection[startChunk]!=0
+                    || LoadMapAll::haveCityEntry(LoadMapAll::citiesCoordToIndex,startChunk%mapXCount,startChunk/mapXCount)))
+        {
+            std::vector<unsigned int> queue(1,startChunk);
+            groupOfChunk[startChunk]=groupCount;
+            unsigned int queueIndex=0;
+            while(queueIndex<queue.size())
+            {
+                const unsigned int chunk=queue.at(queueIndex);
+                unsigned int direction=0;
+                while(direction<4)
+                {
+                    const int nextX=(int)(chunk%mapXCount)+stepX[direction];
+                    const int nextY=(int)(chunk/mapXCount)+stepY[direction];
+                    if((LoadMapAll::mapPathDirection[chunk]&bit[direction])!=0
+                            && nextX>=0 && nextY>=0 && nextX<(int)mapXCount && nextY<(int)mapYCount)
+                    {
+                        const unsigned int next=(unsigned int)nextX+(unsigned int)nextY*mapXCount;
+                        if(LoadMapAll::mapPathDirection[next]!=0 && groupOfChunk.at(next)==noGroup)
+                        {
+                            groupOfChunk[next]=groupCount;
+                            queue.push_back(next);
+                        }
+                    }
+                    direction++;
+                }
+                queueIndex++;
+            }
+            groupCount++;
+        }
+        startChunk++;
+    }
+    return groupCount;
 }
 
 void LoadMapAll::addWaterPaths(const unsigned int mapXCount,const unsigned int mapYCount,
@@ -1649,7 +1905,7 @@ void LoadMapAll::addWaterPaths(const unsigned int mapXCount,const unsigned int m
     }
     //NOT gated on pathPercentOfLand: that setting only buys the EXTRA routes.
     //Joining the land masses is what the sea is for and always runs.
-    if(cities.size()<2 || waterBodies.empty())
+    if(cities.size()<2)
         return;
     //how much SEA each chunk holds, which seas it touches, and whether it has a
     //SHORE at all — land against the sea, the only place a boat can be moored
@@ -1788,52 +2044,8 @@ void LoadMapAll::addWaterPaths(const unsigned int mapXCount,const unsigned int m
     }
     //=== THE LINKS, decided on the MAP GRAPH, not on the towns ===============
     //1) the maps interconnected by ROADS ONLY are one GROUP
-    std::vector<unsigned int> groupOfChunk(mapXCount*mapYCount,0xFFFFFFFF);
-    unsigned int groupCount=0;
-    {
-        unsigned int startChunk=0;
-        while(startChunk<mapXCount*mapYCount)
-        {
-            if(mapPathDirection[startChunk]!=0 && groupOfChunk.at(startChunk)==0xFFFFFFFF)
-            {
-                std::vector<unsigned int> queue;
-                groupOfChunk[startChunk]=groupCount;
-                queue.push_back(startChunk);
-                unsigned int queueIndex=0;
-                while(queueIndex<queue.size())
-                {
-                    const unsigned int chunk=queue.at(queueIndex);
-                    queueIndex++;
-                    const int chunkX=(int)(chunk%mapXCount);
-                    const int chunkY=(int)(chunk/mapXCount);
-                    const int stepX[4]={-1,1,0,0};
-                    const int stepY[4]={0,0,-1,1};
-                    const Orientation bit[4]={Orientation_left,Orientation_right,Orientation_top,Orientation_bottom};
-                    unsigned int direction=0;
-                    while(direction<4)
-                    {
-                        if((mapPathDirection[chunk]&bit[direction])!=0)
-                        {
-                            const int nextX=chunkX+stepX[direction];
-                            const int nextY=chunkY+stepY[direction];
-                            if(nextX>=0 && nextY>=0 && nextX<(int)mapXCount && nextY<(int)mapYCount)
-                            {
-                                const unsigned int next=(unsigned int)nextX+(unsigned int)nextY*mapXCount;
-                                if(mapPathDirection[next]!=0 && groupOfChunk.at(next)==0xFFFFFFFF)
-                                {
-                                    groupOfChunk[next]=groupCount;
-                                    queue.push_back(next);
-                                }
-                            }
-                        }
-                        direction++;
-                    }
-                }
-                groupCount++;
-            }
-            startChunk++;
-        }
-    }
+    std::vector<unsigned int> groupOfChunk;
+    unsigned int groupCount=groupLinkedChunks(mapXCount,mapYCount,groupOfChunk);
     //TWO GROUPS THE LAND CAN JOIN ARE JOINED BY LAND, never by sea. A ferry
     //between two maps side by side is absurd, and a water path may not cross the
     //land to reach one: a group sitting by a LAKE and nothing else (44 maps of
@@ -1938,51 +2150,7 @@ void LoadMapAll::addWaterPaths(const unsigned int mapXCount,const unsigned int m
                 landJoins++;
                 joined=true;
                 //re-group: the flood is the truth, the labels are not
-                groupCount=0;
-                groupOfChunk.assign(mapXCount*mapYCount,0xFFFFFFFF);
-                unsigned int floodStart=0;
-                while(floodStart<mapXCount*mapYCount)
-                {
-                    if(mapPathDirection[floodStart]!=0 && groupOfChunk.at(floodStart)==0xFFFFFFFF)
-                    {
-                        std::vector<unsigned int> floodQueue;
-                        groupOfChunk[floodStart]=groupCount;
-                        floodQueue.push_back(floodStart);
-                        unsigned int floodIndex=0;
-                        while(floodIndex<floodQueue.size())
-                        {
-                            const unsigned int chunk=floodQueue.at(floodIndex);
-                            floodIndex++;
-                            const int chunkX=(int)(chunk%mapXCount);
-                            const int chunkY=(int)(chunk/mapXCount);
-                            const int stepX[4]={-1,1,0,0};
-                            const int stepY[4]={0,0,-1,1};
-                            const Orientation bit[4]={Orientation_left,Orientation_right,
-                                                      Orientation_top,Orientation_bottom};
-                            unsigned int direction=0;
-                            while(direction<4)
-                            {
-                                if((mapPathDirection[chunk]&bit[direction])!=0)
-                                {
-                                    const int nextX=chunkX+stepX[direction];
-                                    const int nextY=chunkY+stepY[direction];
-                                    if(nextX>=0 && nextY>=0 && nextX<(int)mapXCount && nextY<(int)mapYCount)
-                                    {
-                                        const unsigned int next=(unsigned int)nextX+(unsigned int)nextY*mapXCount;
-                                        if(mapPathDirection[next]!=0 && groupOfChunk.at(next)==0xFFFFFFFF)
-                                        {
-                                            groupOfChunk[next]=groupCount;
-                                            floodQueue.push_back(next);
-                                        }
-                                    }
-                                }
-                                direction++;
-                            }
-                        }
-                        groupCount++;
-                    }
-                    floodStart++;
-                }
+                groupCount=groupLinkedChunks(mapXCount,mapYCount,groupOfChunk);
             }
         }
         if(landJoins>0)
@@ -2360,7 +2528,7 @@ void LoadMapAll::addWaterPaths(const unsigned int mapXCount,const unsigned int m
     unsigned int linkIndex=0;
     while(linkIndex<accepted.size())
     {
-        const GroupLink &link=accepted.at(linkIndex);
+        GroupLink &link=accepted.at(linkIndex);
         //the sea chunks between the two maps: a BFS over the sailable chunks that
         //starts and ends on a sea chunk touching each end
         std::vector<int> parent(mapXCount*mapYCount,-2);
@@ -2433,6 +2601,19 @@ void LoadMapAll::addWaterPaths(const unsigned int mapXCount,const unsigned int m
                 }
             }
         }
+        //the chunks may touch while the water inside one of them is cut in two
+        if(found)
+        {
+            std::vector<unsigned int> laneChunks(1,landEnd(link.chunkB,(unsigned int)reachedTarget,harbourParent));
+            int walkChunk=reachedTarget;
+            while(walkChunk>=0)
+            {
+                laneChunks.push_back((unsigned int)walkChunk);
+                walkChunk=parent.at((unsigned int)walkChunk);
+            }
+            laneChunks.push_back(landEnd(link.chunkA,laneChunks.back(),harbourParent));
+            found=waterJoinsBeaches(laneChunks,mapXCount,singleMapWidth,singleMapHeight,worldWidth);
+        }
         //A BOAT SAILS, IT DOES NOT FLY OVER THE LAND. When no lane can be swum
         //the link may still be a ferry, but only between two shores that sit on
         //the SAME body of water: a crossing from a lake to the sea is a water
@@ -2446,75 +2627,75 @@ void LoadMapAll::addWaterPaths(const unsigned int mapXCount,const unsigned int m
         {
             const int stepX[4]={-1,1,0,0};
             const int stepY[4]={0,0,-1,1};
-            std::vector<unsigned int> shoreCandidate[2];
+            //the shore a ship fits against, and the map of the group that leads to it
+            std::vector<std::pair<unsigned int,unsigned int> > mooring[2];
             unsigned int endIndex=0;
             while(endIndex<2)
             {
-                const unsigned int endChunk=(endIndex==0)?link.chunkA:link.chunkB;
-                //the harbour of the end, and the sailable chunks around it
-                const unsigned int harbour=harbourOfChunk.at(endChunk);
-                if(harbour!=0xFFFFFFFF)
+                const std::vector<unsigned int> &ends=groupShore.at((endIndex==0)?link.groupA:link.groupB);
+                unsigned int candidateIndex=0;
+                while(candidateIndex<ends.size())
                 {
-                    const int chunkX=(int)(harbour%mapXCount);
-                    const int chunkY=(int)(harbour/mapXCount);
+                    //the harbour of the end, and the sailable chunks around it
+                    const unsigned int harbour=harbourOfChunk.at(ends.at(candidateIndex));
                     unsigned int direction=0;
                     while(direction<5)
                     {
-                        int nextX=chunkX;
-                        int nextY=chunkY;
-                        if(direction<4)
+                        int nextX=(int)(harbour%mapXCount);
+                        int nextY=(int)(harbour/mapXCount);
+                        if(direction>0)
                         {
-                            nextX+=stepX[direction];
-                            nextY+=stepY[direction];
+                            nextX+=stepX[direction-1];
+                            nextY+=stepY[direction-1];
                         }
                         if(nextX>=0 && nextY>=0 && nextX<(int)mapXCount && nextY<(int)mapYCount)
                         {
                             const unsigned int next=(unsigned int)nextX+(unsigned int)nextY*mapXCount;
-                            //a chunk with a SHORE the ship really fits against, and
-                            //no other crossing already moored there
+                            //no other crossing already moored there, and the quay is
+                            //walked to: a side of water only leads to no quay
                             if(sailable.at(next)!=0 && mapPathDirection[next]==0
                                     && chunkShore.at(next)!=0
+                                    && (direction==0 || landJoinsChunks(harbour,direction-1,mapXCount,
+                                                                        singleMapWidth,singleMapHeight,worldWidth))
                                     && harbourTaken.find(next)==harbourTaken.cend()
                                     && chunkCanMoorShip(next,mapXCount,singleMapWidth,singleMapHeight,
                                                         worldWidth,shipWidth,shipHeight,
-                                                        setting.waterBoatBorderMin))
-                                shoreCandidate[endIndex].push_back(next);
+                                                        setting.waterBoatBorderMax))
+                                mooring[endIndex].push_back(std::pair<unsigned int,unsigned int>(
+                                                                next,ends.at(candidateIndex)));
                         }
                         direction++;
                     }
+                    candidateIndex++;
                 }
                 endIndex++;
             }
+            //the shortest way, the roads down to the two quays included
             int shoreA=-1,shoreB=-1;
+            unsigned int shortest=0xFFFFFFFF;
+            unsigned int indexA=0;
+            while(indexA<mooring[0].size())
             {
-                unsigned int indexA=0;
-                while(indexA<shoreCandidate[0].size() && shoreB<0)
+                const std::pair<unsigned int,unsigned int> &sideA=mooring[0].at(indexA);
+                unsigned int indexB=0;
+                while(indexB<mooring[1].size())
                 {
-                    unsigned int indexB=0;
-                    while(indexB<shoreCandidate[1].size() && shoreB<0)
+                    const std::pair<unsigned int,unsigned int> &sideB=mooring[1].at(indexB);
+                    const unsigned int length=chunkDistance(sideA.first,sideB.first,mapXCount)
+                            +chunkDistance(sideA.first,sideA.second,mapXCount)
+                            +chunkDistance(sideB.first,sideB.second,mapXCount);
+                    if(sideA.first!=sideB.first && length<shortest
+                            && shareWater(chunkSeas.at(sideA.first),chunkSeas.at(sideB.first)))
                     {
-                        const unsigned int candidateA=shoreCandidate[0].at(indexA);
-                        const unsigned int candidateB=shoreCandidate[1].at(indexB);
-                        if(candidateA!=candidateB)
-                        {
-                            bool sameWater=false;
-                            std::set<uint16_t>::const_iterator bodyIterator=chunkSeas.at(candidateA).cbegin();
-                            while(bodyIterator!=chunkSeas.at(candidateA).cend() && !sameWater)
-                            {
-                                if(chunkSeas.at(candidateB).find(*bodyIterator)!=chunkSeas.at(candidateB).cend())
-                                    sameWater=true;
-                                ++bodyIterator;
-                            }
-                            if(sameWater)
-                            {
-                                shoreA=(int)candidateA;
-                                shoreB=(int)candidateB;
-                            }
-                        }
-                        indexB++;
+                        shortest=length;
+                        shoreA=(int)sideA.first;
+                        shoreB=(int)sideB.first;
+                        link.chunkA=sideA.second;
+                        link.chunkB=sideB.second;
                     }
-                    indexA++;
+                    indexB++;
                 }
+                indexA++;
             }
             if(shoreA>=0 && shoreB>=0)
             {
@@ -2579,25 +2760,16 @@ void LoadMapAll::addWaterPaths(const unsigned int mapXCount,const unsigned int m
             if(linkResolved.at(index)!=0 && linkIsBoat.at(index)==0)
             {
                 const std::vector<unsigned int> &route=linkRoute.at(index);
-                bool sameWater=false;
-                if(!route.empty())
-                {
-                    std::set<uint16_t>::const_iterator bodyIterator=chunkSeas.at(route.front()).cbegin();
-                    while(bodyIterator!=chunkSeas.at(route.front()).cend() && !sameWater)
-                    {
-                        if(chunkSeas.at(route.back()).find(*bodyIterator)!=chunkSeas.at(route.back()).cend())
-                            sameWater=true;
-                        ++bodyIterator;
-                    }
-                }
+                const bool sameWater=!route.empty()
+                        && shareWater(chunkSeas.at(route.front()),chunkSeas.at(route.back()));
                 //a ferry sails, it does not fly over the land: same water at both ends
                 if(route.empty() || route.front()==route.back() || !sameWater
                         || harbourTaken.find(route.front())!=harbourTaken.cend()
                         || harbourTaken.find(route.back())!=harbourTaken.cend()
                         || !chunkCanMoorShip(route.front(),mapXCount,singleMapWidth,singleMapHeight,
-                                             worldWidth,shipWidth,shipHeight,setting.waterBoatBorderMin)
+                                             worldWidth,shipWidth,shipHeight,setting.waterBoatBorderMax)
                         || !chunkCanMoorShip(route.back(),mapXCount,singleMapWidth,singleMapHeight,
-                                             worldWidth,shipWidth,shipHeight,setting.waterBoatBorderMin))
+                                             worldWidth,shipWidth,shipHeight,setting.waterBoatBorderMax))
                     boatImpossible[index]=1;
             }
             index++;
@@ -2677,14 +2849,14 @@ void LoadMapAll::addWaterPaths(const unsigned int mapXCount,const unsigned int m
             {
                 WaterRoute waterRoute;
                 waterRoute.isBoat=byBoat;
-                waterRoute.chunks.push_back(link.chunkA);
+                waterRoute.chunks.push_back(landEnd(link.chunkA,harbourA,harbourParent));
                 unsigned int routeIndex=(unsigned int)route.size();
                 while(routeIndex>0)
                 {
                     routeIndex--;
                     waterRoute.chunks.push_back(route.at(routeIndex));
                 }
-                waterRoute.chunks.push_back(link.chunkB);
+                waterRoute.chunks.push_back(landEnd(link.chunkB,harbourB,harbourParent));
                 waterRoutes.push_back(waterRoute);
             }
             if(byBoat && harbourA!=harbourB)
@@ -2848,7 +3020,8 @@ bool LoadMapAll::checkNoIsolatedMap(const SettingsAll::SettingsExtra &setting,
     unsigned int chunk=0;
     while(chunk<mapXCount*mapYCount)
     {
-        if(mapPathDirection[chunk]!=0 && reached.at(chunk)==0)
+        if((mapPathDirection[chunk]!=0 || haveCityEntry(citiesCoordToIndex,chunk%mapXCount,chunk/mapXCount))
+                && reached.at(chunk)==0)
         {
             isolated++;
             if(errors.size()<40)

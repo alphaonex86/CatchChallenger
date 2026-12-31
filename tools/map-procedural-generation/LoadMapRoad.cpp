@@ -129,6 +129,7 @@ LoadMapAll::CityGround LoadMapAll::cityGround[3];
 std::vector<LoadMapAll::CitySign> LoadMapAll::citySigns;
 std::vector<LoadMapAll::BuildingRect> LoadMapAll::cityBuildingRects;
 std::map<std::pair<uint16_t,uint16_t>,LoadMapAll::CavePlan> LoadMapAll::cavePlans;
+std::vector<Tiled::Tile*> LoadMapAll::mountainTiles;
 
 //Keep the vegetation away from a cell that must stay VISIBLE (a city sign, an
 //NPC): the trees are brushed later, and a trunk (Collisions) or its canopy
@@ -156,6 +157,7 @@ void LoadMapAll::maskVegetationAround(Tiled::Map &worldMap, const unsigned int &
                 const unsigned int bitMask=mx+my*worldMap.width();
                 if(bitMask/8<maxMapSize)
                     MapBrush::mapMask[bitMask/8]|=(1<<(7-bitMask%8));
+                markKeepClear(worldMap,(unsigned int)mx,(unsigned int)my);
             }
             ringX++;
         }
@@ -1839,7 +1841,7 @@ void LoadMapAll::generateRoadContent(Tiled::Map &worldMap, const SettingsAll::Se
     const unsigned int scaleHeight = mapHeight/scale;
 
     unsigned int y=0;
-    LoadMapAll::roadData = new unsigned int*[w*h];
+    LoadMapAll::roadData = new unsigned int*[w*h]();
     Tiled::TileLayer *colliLayer=LoadMap::searchTileLayerByName(worldMap,"Collisions");
     Tiled::TileLayer *waterLayer=LoadMap::searchTileLayerByName(worldMap,"Water");
     Tiled::Tileset *invis = LoadMap::searchTilesetByName(worldMap, "invisible");
@@ -3308,7 +3310,14 @@ void LoadMapAll::generateRoadContent(Tiled::Map &worldMap, const SettingsAll::Se
                                         {
                                             //top: minimal row; others: maximal row; then
                                             //the column nearest the side it serves
-                                            const int primary=topStyle ? ly : -ly;
+                                            const int floorY=topStyle ? ly+1 : ly-1;
+                                            //beside a corner the wall comes out cut: last resort
+                                            const bool straight=
+                                                    caveFloorAtTile(map,scale,scaleWidth,mapWidth,mapHeight,mirrored,lx-1,floorY)
+                                                    && caveFloorAtTile(map,scale,scaleWidth,mapWidth,mapHeight,mirrored,lx+1,floorY)
+                                                    && !caveFloorAtTile(map,scale,scaleWidth,mapWidth,mapHeight,mirrored,lx-2,ly)
+                                                    && !caveFloorAtTile(map,scale,scaleWidth,mapWidth,mapHeight,mirrored,lx+2,ly);
+                                            const int primary=(topStyle ? ly : -ly)+(straight ? 0 : (int)mapHeight);
                                             int secondary;
                                             if(side==0)
                                                 secondary=lx;
@@ -3388,15 +3397,68 @@ void LoadMapAll::generateRoadContent(Tiled::Map &worldMap, const SettingsAll::Se
     }
 }
 
+int LoadMapAll::caveApproachDepth(const SettingsAll::SettingsExtra &setting,const CavePlanSide &planSide,
+                                  const unsigned int &side)
+{
+    if(planSide.outcrop!=0)
+        return 5;
+    //side order: left,right,top,bottom
+    if(side==0)
+        return planSide.landX;
+    if(side==1)
+        return (int)setting.mapWidth-1-planSide.landX;
+    if(side==2)
+        return planSide.landY;
+    return (int)setting.mapHeight-1-planSide.landY;
+}
+
+bool LoadMapAll::insideCavePocket(const SettingsAll::SettingsExtra &setting,const unsigned int &chunkX,
+                                  const unsigned int &chunkY,const unsigned int &localX,const unsigned int &localY)
+{
+    const std::map<std::pair<uint16_t,uint16_t>,CavePlan>::const_iterator plan=
+            cavePlans.find(std::pair<uint16_t,uint16_t>(chunkX,chunkY));
+    if(plan==cavePlans.cend())
+        return false;
+    const int depths[4]={(int)localX,(int)setting.mapWidth-1-(int)localX,
+                         (int)localY,(int)setting.mapHeight-1-(int)localY};
+    unsigned int side=0;
+    while(side<4)
+    {
+        const CavePlanSide &planSide=plan->second.sides[side];
+        if(planSide.used!=0)
+        {
+            const int sideways=(side<2)?(int)localY-(int)setting.mapHeight/2:(int)localX-(int)setting.mapWidth/2;
+            //an outcrop is 3 wide and keeps a free tile on each side
+            const int halfWidth=(planSide.outcrop!=0)?2:1;
+            if(abs(sideways)<=halfWidth && depths[side]<=caveApproachDepth(setting,planSide,side))
+                return true;
+        }
+        side++;
+    }
+    return false;
+}
+
 bool checkEmptyRoad( const SettingsAll::SettingsExtra &setting, int tx, int ty){
     int x = tx/setting.mapWidth;
     int y = ty/setting.mapHeight;
     int scale = 2;
 
     if( LoadMapAll::mapPathDirection[x+y*setting.mapXCount] != 0){
-        //a cave chunk overworld carries NO road (the corridor is interior-only)
+        //a cave chunk overworld carries NO road (the corridor is interior-only), only
+        //the pocket between each border and its mouth
         if(LoadMapAll::isCaveChunk(x,y))
-            return false;
+            return LoadMapAll::insideCavePocket(setting,x,y,tx%setting.mapWidth,ty%setting.mapHeight);
+        //the square of a town is open ground: the cliff is drawn all AROUND it
+        if(LoadMapAll::haveCityEntry(LoadMapAll::citiesCoordToIndex,x,y))
+        {
+            const LoadMapAll::CityHole hole=LoadMapAll::cityHole(
+                        LoadMapAll::cities.at(LoadMapAll::citiesCoordToIndex.at(x).at(y)).type,
+                        setting.mapWidth,setting.mapHeight,setting);
+            const unsigned int localX=tx%setting.mapWidth;
+            const unsigned int localY=ty%setting.mapHeight;
+            if(localX>=hole.x && localX<hole.x+hole.width && localY>=hole.y && localY<hole.y+hole.height)
+                return true;
+        }
         unsigned int* map = LoadMapAll::roadData[x+y*setting.mapXCount];
         unsigned int type = map[(tx%setting.mapWidth)/scale+(ty%setting.mapHeight)/scale*setting.mapWidth/scale];
 
@@ -3427,6 +3489,30 @@ bool checkTerrain(const std::vector<LoadMap::Terrain*> &terrains, const std::vec
     }
 
     return true;
+}
+
+//which piece of the cliff stands on this mountain cell: one bit per neighbour that is
+//open ground (road, square, cave pocket, or another terrain), -1 = none
+static int ridgeTileIndex(const SettingsAll::SettingsExtra &setting,const std::vector<LoadMap::Terrain*> &terrains,
+                          const std::vector<Tiled::TileLayer*> &terrainLayers,
+                          const std::vector<char> &terrainIsMountain,const unsigned int tx,const unsigned int ty)
+{
+    static const int neighbourX[8]={-1,0,1,-1,1,-1,0,1};
+    static const int neighbourY[8]={-1,-1,-1,0,0,1,1,1};
+    const int worldWidth=(int)(setting.mapWidth*setting.mapXCount);
+    const int worldHeight=(int)(setting.mapHeight*setting.mapYCount);
+    uint8_t openSides=0;
+    unsigned int bit=0;
+    while(bit<8)
+    {
+        const int x=(int)tx+neighbourX[bit];
+        const int y=(int)ty+neighbourY[bit];
+        if(x>=0 && y>=0 && x<worldWidth && y<worldHeight)
+            if(checkEmptyRoad(setting,x,y) || checkTerrain(terrains,terrainLayers,terrainIsMountain,(unsigned int)x,(unsigned int)y))
+                openSides|=(uint8_t)(1u<<bit);
+        bit++;
+    }
+    return LoadMapAll::borderTileIndex(openSides);
 }
 
 void LoadMapAll::addRoadContent(Tiled::Map &worldMap, const SettingsAll::SettingsExtra &setting)
@@ -3595,7 +3681,7 @@ void LoadMapAll::addRoadContent(Tiled::Map &worldMap, const SettingsAll::Setting
     // Pre-fetch the mountain road-border tiles once (indexTile is 0..mountainTile.size()-1). The
     // inner loop did mountainTile.at(indexTile).toInt() (QString parse) + tileAt (QMap lookup) per
     // road-border cell; the tile set is tiny and fixed -> resolve once. Same tiles -> identical.
-    std::vector<Tiled::Tile*> mountainTiles = std::vector<Tiled::Tile*>();
+    mountainTiles.clear();
     {
         int i=0;
         while(i<mountainTile.size()){
@@ -3646,17 +3732,6 @@ void LoadMapAll::addRoadContent(Tiled::Map &worldMap, const SettingsAll::Setting
                         continue;
                     }
                 }
-                //the HOLE of this town: the rock border decoration below is drawn on
-                //every cell the road/zone grid does not claim, which inside a town
-                //meant rock ridges cutting the square into a maze. The hole is meant
-                //to be free ground, so it is left alone.
-                LoadMapAll::CityHole paintHole;
-                paintHole.x=0;
-                paintHole.y=0;
-                paintHole.width=0;
-                paintHole.height=0;
-                if(isCity)
-                    paintHole=cityHole(cities.at(citiesCoordToIndex.at(x).at(y)).type,mapWidth,mapHeight,setting);
 
                 // Paint the road
                 const unsigned int maxMapSize=(worldMap.width()*worldMap.height()/8+1);
@@ -3670,58 +3745,15 @@ void LoadMapAll::addRoadContent(Tiled::Map &worldMap, const SettingsAll::Setting
                         unsigned int type = map[(dx/scale) + (dy/scale)*scaleWidth];
                         if(chunkIsCave)
                             type=0;
-                        const bool insideCityHole=(dx>=paintHole.x && dx<paintHole.x+paintHole.width
-                                                   && dy>=paintHole.y && dy<paintHole.y+paintHole.height);
 
                         if(type != 0 && type != 0x9) {
                             const unsigned int &bitMask=tx+ty*worldMap.width();
                             if(bitMask/8>=maxMapSize)
                                 abort();
                             MapBrush::mapMask[bitMask/8]|=(1<<(7-bitMask%8));
-                        }else if(!insideCityHole && !checkTerrain(terrains, terrainLayers, terrainIsMountain, tx, ty)){
-                            uint8_t to_type_match=0;
-                            if(tx>0 && ty>0)
-                            {
-                                if(checkEmptyRoad(setting, tx-1, ty-1) || checkTerrain(terrains, terrainLayers, terrainIsMountain, tx-1, ty-1))
-                                    to_type_match|=1;
-                            }
-                            if(ty>0)
-                            {
-                                if(checkEmptyRoad(setting, tx, ty-1)|| checkTerrain(terrains, terrainLayers, terrainIsMountain, tx, ty-1))
-                                    to_type_match|=2;
-                            }
-                            if((int)tx<(worldMap.width()-1) && ty>0)
-                            {
-                                if(checkEmptyRoad(setting, tx+1, ty-1)|| checkTerrain(terrains, terrainLayers, terrainIsMountain, tx+1, ty-1))
-                                    to_type_match|=4;
-                            }
-                            if(tx>0)
-                            {
-                                if(checkEmptyRoad(setting, tx-1, ty)|| checkTerrain(terrains, terrainLayers, terrainIsMountain, tx-1, ty))
-                                    to_type_match|=8;
-                            }
-                            if((int)tx<(worldMap.width()-1))
-                            {
-                                if(checkEmptyRoad(setting, tx+1, ty)|| checkTerrain(terrains, terrainLayers, terrainIsMountain, tx+1, ty))
-                                    to_type_match|=16;
-                            }
-                            if(tx>0 && (int)ty<(worldMap.height()-1))
-                            {
-                                if(checkEmptyRoad(setting, tx-1, ty+1)|| checkTerrain(terrains, terrainLayers, terrainIsMountain, tx-1, ty+1))
-                                    to_type_match|=32;
-                            }
-                            if((int)ty<(worldMap.height()-1))
-                            {
-                                if(checkEmptyRoad(setting, tx, ty+1)|| checkTerrain(terrains, terrainLayers, terrainIsMountain, tx, ty+1))
-                                    to_type_match|=64;
-                            }
-                            if((int)tx<(worldMap.width()-1) && (int)ty<(worldMap.height()-1))
-                            {
-                                if(checkEmptyRoad(setting, tx+1, ty+1)|| checkTerrain(terrains, terrainLayers, terrainIsMountain, tx+1, ty+1))
-                                    to_type_match|=128;
-                            }
-
-                            const int indexTile=borderTileIndex(to_type_match);
+                        //the square of a town and the pocket of a cave are free ground
+                        }else if(!checkEmptyRoad(setting,(int)tx,(int)ty) && !checkTerrain(terrains, terrainLayers, terrainIsMountain, tx, ty)){
+                            const int indexTile=ridgeTileIndex(setting,terrains,terrainLayers,terrainIsMountain,tx,ty);
                             if(indexTile>=0)
                                 mountainLayer->setCell(tx,ty,Tiled::Cell(mountainTiles.at(indexTile)));
                         }
@@ -3859,14 +3891,7 @@ void LoadMapAll::addRoadContent(Tiled::Map &worldMap, const SettingsAll::Setting
                                 //clear the APPROACH from the border to the mouth
                                 //front: a 3-wide band, obstacles removed and
                                 //vegetation masked so the mouth stays reachable
-                                int approachDepth;
-                                if(planSide.outcrop!=0)
-                                    approachDepth=5;
-                                else
-                                    approachDepth=
-                                            (dirX[side]!=0)
-                                            ? ((int)planSide.landX-borderX[side])*dirX[side]
-                                            : ((int)planSide.landY-borderY[side])*dirY[side];
+                                const int approachDepth=caveApproachDepth(setting,planSide,(unsigned int)side);
                                 int step=0;
                                 while(step<=approachDepth)
                                 {
@@ -3983,7 +4008,9 @@ void LoadMapAll::addRoadContent(Tiled::Map &worldMap, const SettingsAll::Setting
                         unsigned int oy = customRand("road-bot-y")%mapHeight;
                         unsigned int j = ox + oy*mapWidth;
 
-                        if((real_map[j] & 0xF9) == 0x1 && usedBotCells.find(j)==usedBotCells.cend()){
+                        if((real_map[j] & 0xF9) == 0x1 && usedBotCells.find(j)==usedBotCells.cend()
+                                //its clear ring would open the trees that close this side
+                                && closedSideDistance(setting,x*mapWidth+ox,y*mapHeight+oy)>=closedSideTiles){
                             bool valid = true;
 
                             //A bot BLOCKS its cell (the engine never lets the
@@ -4068,49 +4095,7 @@ void LoadMapAll::addRoadContent(Tiled::Map &worldMap, const SettingsAll::Setting
                         const unsigned int tx = dx + mapWidth * x;
                         const unsigned int ty = dy + mapHeight * y;
                         if(!checkTerrain(terrains, terrainLayers, terrainIsMountain, tx, ty)){
-                            uint8_t to_type_match=0;
-                            if(tx>0 && ty>0)
-                            {
-                                if(checkEmptyRoad(setting, tx-1, ty-1) || checkTerrain(terrains, terrainLayers, terrainIsMountain, tx-1, ty-1))
-                                    to_type_match|=1;
-                            }
-                            if(ty>0)
-                            {
-                                if(checkEmptyRoad(setting, tx, ty-1)|| checkTerrain(terrains, terrainLayers, terrainIsMountain, tx, ty-1))
-                                    to_type_match|=2;
-                            }
-                            if((int)tx<(worldMap.width()-1) && ty>0)
-                            {
-                                if(checkEmptyRoad(setting, tx+1, ty-1)|| checkTerrain(terrains, terrainLayers, terrainIsMountain, tx+1, ty-1))
-                                    to_type_match|=4;
-                            }
-                            if(tx>0)
-                            {
-                                if(checkEmptyRoad(setting, tx-1, ty)|| checkTerrain(terrains, terrainLayers, terrainIsMountain, tx-1, ty))
-                                    to_type_match|=8;
-                            }
-                            if((int)tx<(worldMap.width()-1))
-                            {
-                                if(checkEmptyRoad(setting, tx+1, ty)|| checkTerrain(terrains, terrainLayers, terrainIsMountain, tx+1, ty))
-                                    to_type_match|=16;
-                            }
-                            if(tx>0 && (int)ty<(worldMap.height()-1))
-                            {
-                                if(checkEmptyRoad(setting, tx-1, ty+1)|| checkTerrain(terrains, terrainLayers, terrainIsMountain, tx-1, ty+1))
-                                    to_type_match|=32;
-                            }
-                            if((int)ty<(worldMap.height()-1))
-                            {
-                                if(checkEmptyRoad(setting, tx, ty+1)|| checkTerrain(terrains, terrainLayers, terrainIsMountain, tx, ty+1))
-                                    to_type_match|=64;
-                            }
-                            if((int)tx<(worldMap.width()-1) && (int)ty<(worldMap.height()-1))
-                            {
-                                if(checkEmptyRoad(setting, tx+1, ty+1)|| checkTerrain(terrains, terrainLayers, terrainIsMountain, tx+1, ty+1))
-                                    to_type_match|=128;
-                            }
-
-                            const int indexTile=borderTileIndex(to_type_match);
+                            const int indexTile=ridgeTileIndex(setting,terrains,terrainLayers,terrainIsMountain,tx,ty);
                             if(indexTile>=0)
                                 mountainLayer->setCell(tx,ty,Tiled::Cell(mountainTiles.at(indexTile)));
                         }
@@ -4506,6 +4491,31 @@ static bool footprintMatchTerrainRules(const std::vector<LoadMapAll::TerrainRule
     return false;
 }
 
+//every cell of the footprint and of the ring around it is walked by the player
+static bool reachedRing(const std::vector<unsigned char> &reached,const unsigned int worldWidth,
+                        const unsigned int x,const unsigned int y,const int width,const int height)
+{
+    int cell=0;
+    while(cell<(width+2)*(height+2))
+    {
+        if(reached.at(x-1+cell%(width+2)+(y-1+cell/(width+2))*worldWidth)==0)
+            return false;
+        cell++;
+    }
+    return true;
+}
+
+static void clearReached(std::vector<unsigned char> &reached,const unsigned int worldWidth,
+                         const unsigned int x,const unsigned int y,const int width,const int height)
+{
+    int cell=0;
+    while(cell<width*height)
+    {
+        reached[x+cell%width+(y+cell/width)*worldWidth]=0;
+        cell++;
+    }
+}
+
 void LoadMapAll::addTerrainDecorations(Tiled::Map &worldMap,const SettingsAll::SettingsExtra &setting)
 {
     if(decorationGroups.empty())
@@ -4578,6 +4588,14 @@ void LoadMapAll::addTerrainDecorations(Tiled::Map &worldMap,const SettingsAll::S
             groupIndex++;
         }
     }
+    //only where the player WALKS: a flower bed or a tree inside the forest is a hole in it
+    std::vector<unsigned char> reached;
+    {
+        std::vector<unsigned char> water;
+        std::vector<unsigned char> blocked;
+        readWorldCells(worldMap,water,blocked);
+        playerReachableCells(setting,water,blocked,seaAllowedCells,reached);
+    }
     //the terrain of a cell, for the how-use.ini "terrains=" rules of every variant
     const std::map<const Tiled::Tile *,std::string> terrainByTile=terrainNameByTile();
     const unsigned int mapWidth=setting.mapWidth;
@@ -4620,6 +4638,8 @@ void LoadMapAll::addTerrainDecorations(Tiled::Map &worldMap,const SettingsAll::S
                             //template/on-*/ folder must not move where the ones
                             //already there land
                             const char * const decorationReason=variant.use.reason.c_str();
+                            const bool blocks=(variant.mapTemplate.tiledMap->layerAt(
+                                                   variant.mapTemplate.baseLayerIndex)->name()=="Collisions");
                             int tries=0;
                             while(wanted>0 && tries<120)
                             {
@@ -4628,7 +4648,10 @@ void LoadMapAll::addTerrainDecorations(Tiled::Map &worldMap,const SettingsAll::S
                                 {
                                     const int localX=2+customRand(decorationReason)%((int)mapWidth-4-width);
                                     const int localY=2+customRand(decorationReason)%((int)mapHeight-4-height);
-                                    bool valid=true;
+                                    //one that blocks keeps a free ring: it never closes a way
+                                    bool valid=(!blocks || reachedRing(reached,(unsigned int)worldMap.width(),
+                                                                       chunkX*mapWidth+localX,chunkY*mapHeight+localY,
+                                                                       width,height));
                                     int cellY=0;
                                     while(cellY<height && valid)
                                     {
@@ -4637,6 +4660,8 @@ void LoadMapAll::addTerrainDecorations(Tiled::Map &worldMap,const SettingsAll::S
                                         {
                                             const unsigned int tileX=chunkX*mapWidth+localX+cellX;
                                             const unsigned int tileY=chunkY*mapHeight+localY+cellY;
+                                            if(group.anyWalkable && reached.at(tileX+tileY*(unsigned int)worldMap.width())==0)
+                                                valid=false;
                                             //what EVERY cell of the footprint must be:
                                             //on-walkable, ground the player stands on
                                             //(the Walkable layer is empty on the water
@@ -4696,21 +4721,9 @@ void LoadMapAll::addTerrainDecorations(Tiled::Map &worldMap,const SettingsAll::S
                                         MapBrush::brushTheMap(worldMap,variant.mapTemplate,
                                                               chunkX*mapWidth+localX,chunkY*mapHeight+localY,
                                                               MapBrush::mapMask,true);
-                                        //the vegetation comes after: keep it off the
-                                        //decoration so a tree cannot bury it
-                                        //(one row more: a tree below hangs over it)
-                                        int maskY=0;
-                                        while(maskY<=height)
-                                        {
-                                            int maskX=0;
-                                            while(maskX<width)
-                                            {
-                                                maskVegetationAround(worldMap,chunkX*mapWidth+localX+maskX,
-                                                                     chunkY*mapHeight+localY+maskY,0);
-                                                maskX++;
-                                            }
-                                            maskY++;
-                                        }
+                                        if(blocks)
+                                            clearReached(reached,(unsigned int)worldMap.width(),
+                                                         chunkX*mapWidth+localX,chunkY*mapHeight+localY,width,height);
                                         placedTotal++;
                                         wanted--;
                                     }

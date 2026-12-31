@@ -192,6 +192,11 @@ public:
         CavePlanSide sides[4];//side order: left,right,top,bottom
     };
     static std::map<std::pair<uint16_t,uint16_t>,CavePlan> cavePlans;
+    //tiles between the border and the front of the mouth
+    static int caveApproachDepth(const SettingsAll::SettingsExtra &setting,const CavePlanSide &planSide,
+                                 const unsigned int &side);
+    static bool insideCavePocket(const SettingsAll::SettingsExtra &setting,const unsigned int &chunkX,
+                                 const unsigned int &chunkY,const unsigned int &localX,const unsigned int &localY);
     static std::unordered_map<uint16_t,std::unordered_map<uint16_t,RoadIndex> > roadCoordToIndex;
     struct Zone
     {
@@ -207,6 +212,7 @@ public:
         QString tsx;
     };
     static RoadMountain mountain;
+    static std::vector<Tiled::Tile*> mountainTiles;//the pieces of a cliff, see borderTileIndex
 
     //A building template is a FOLDER of template/: one exterior tmx (the facade
     //brushed on the city ground) plus its floor-N.tmx interiors and their
@@ -595,6 +601,37 @@ public:
     //really stand on (no collision, and a way leads there), plus the frame of
     //the water they may use. A shore under a tree is no shore and gets nothing.
     static void closeSeaAccess(Tiled::Map &worldMap,const SettingsAll::SettingsExtra &setting);
+    //LoadMapCheck.cpp, the finished world as the player walks it
+    static void readWorldCells(const Tiled::Map &worldMap,std::vector<unsigned char> &water,
+                               std::vector<unsigned char> &blocked);
+    //tiles between a cell and the nearest side of its map no map is linked behind, 0 = on it
+    static unsigned int closedSideDistance(const SettingsAll::SettingsExtra &setting,
+                                           const unsigned int &x,const unsigned int &y);
+    //from every town, crossing linked sides only; swimmable empty = all the water is
+    static void playerReachableCells(const SettingsAll::SettingsExtra &setting,
+                                     const std::vector<unsigned char> &water,
+                                     const std::vector<unsigned char> &blocked,
+                                     const std::vector<unsigned char> &swimmable,
+                                     std::vector<unsigned char> &reached);
+    static const unsigned int closedSideTiles=4;//depth of that frame
+    //the trees may grow again along the sides no map is linked behind: the open ground
+    //of a map ends on its forest, never on nothing
+    static void growClosedSides(const Tiled::Map &worldMap,const SettingsAll::SettingsExtra &setting);
+    //a wood is a BLOCK: ground too narrow for two trees each way stays open, no lone tree
+    static void dropThinWoods(const Tiled::Map &worldMap,const SettingsAll::SettingsExtra &setting);
+    //a clearing nobody can walk to is a hole in the wood: given back to the trees
+    static unsigned int fillUnreachableGround(Tiled::Map &worldMap,const SettingsAll::SettingsExtra &setting);
+    //the plain behind the cliffs: no road, no square, and no tree to close it. Open ground
+    //for the engine, never a way for the player
+    static bool isBehindCliff(const Tiled::Map &worldMap,const SettingsAll::SettingsExtra &setting,
+                              const unsigned int &x,const unsigned int &y);
+    //the notch of a repair may come out on that plain: a cliff again along it
+    static unsigned int closeCliffs(Tiled::Map &worldMap,const SettingsAll::SettingsExtra &setting);
+    //the reached cells only stopped by the edge of their map; returns how many are reached
+    static unsigned int borderLeaks(const Tiled::Map &worldMap,const SettingsAll::SettingsExtra &setting,
+                                    std::vector<unsigned int> &leaks);
+    static bool checkMapBorders(const Tiled::Map &worldMap,const SettingsAll::SettingsExtra &setting,
+                                std::vector<std::string> &errors);
     //GUARD: no way out into the open sea. Flooded from the towns the way the
     //player moves, on the FINAL map.
     static bool checkSeaClosed(Tiled::Map &worldMap,const SettingsAll::SettingsExtra &setting,
@@ -708,5 +745,8 @@ public:
     //the items a datapack's map/layers.xml declares as walkOn for the Water layer
     static bool readWaterWalkItems(const QString &datapackPath,std::vector<unsigned int> &items);
 };
+
+//LoadMapRoad.cpp: road, square of a town or pocket of a cave, on world tiles
+bool checkEmptyRoad(const SettingsAll::SettingsExtra &setting,int tx,int ty);
 
 #endif // LOADMAPALL_H

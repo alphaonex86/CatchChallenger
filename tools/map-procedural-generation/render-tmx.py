@@ -115,7 +115,8 @@ def load_tileset(element, first_gid, base_dir):
                    columns, spacing, margin, tile_count)
 
 
-def render(tmx_path, wanted_layers=None, grid=False):
+def render(tmx_path, wanted_layers=None, grid=False, region=None):
+    """region = (x, y, width, height) in tiles, None = the whole map"""
     base_dir = os.path.dirname(os.path.abspath(tmx_path))
     root = ElementTree.parse(tmx_path).getroot()
     width = int(root.get("width"))
@@ -141,7 +142,9 @@ def render(tmx_path, wanted_layers=None, grid=False):
 
     # a dark grey background makes an EMPTY cell obvious instead of blending
     # into a black page
-    canvas = Image.new("RGBA", (width * tile_width, height * tile_height), (32, 32, 40, 255))
+    region_x, region_y, region_width, region_height = region or (0, 0, width, height)
+    canvas = Image.new("RGBA", (region_width * tile_width, region_height * tile_height), (32, 32, 40, 255))
+    tile_cache = {}
 
     # tile layers in file order, WalkBehind (above the player) drawn last
     layers = [layer for layer in root.iter("layer")]
@@ -156,32 +159,31 @@ def render(tmx_path, wanted_layers=None, grid=False):
         gids = decode_layer_data(data_element, width, height)
         for index, raw_gid in enumerate(gids):
             gid = raw_gid & ~FLIP_MASK
-            if gid == 0:
+            column = index % width - region_x
+            row = index // width - region_y
+            if gid == 0 or not (0 <= column < region_width and 0 <= row < region_height):
                 continue
-            tileset = tileset_of(gid)
-            if tileset is None:
-                continue
-            tile = tileset.tile_image(gid - tileset.first_gid)
+            if gid not in tile_cache:
+                tileset = tileset_of(gid)
+                tile_cache[gid] = tileset.tile_image(gid - tileset.first_gid) if tileset else None
+            tile = tile_cache[gid]
             if tile is None:
                 continue
             if raw_gid & FLIP_HORIZONTAL:
                 tile = tile.transpose(Image.FLIP_LEFT_RIGHT)
             if raw_gid & FLIP_VERTICAL:
                 tile = tile.transpose(Image.FLIP_TOP_BOTTOM)
-            column = index % width
-            row = index // width
             # a tileset tile taller than the map grid hangs UPWARD, like Tiled
-            position = (column * tile_width,
-                        row * tile_height - (tile.height - tile_height))
-            canvas.alpha_composite(tile, position)
+            top = row * tile_height - (tile.height - tile_height)
+            canvas.alpha_composite(tile, (column * tile_width, max(top, 0)), (0, max(-top, 0)))
 
     if grid:
         from PIL import ImageDraw
         draw = ImageDraw.Draw(canvas)
-        for column in range(0, width + 1, 8):
+        for column in range(0, region_width + 1, 8):
             draw.line([(column * tile_width, 0), (column * tile_width, canvas.height)],
                       fill=(255, 0, 0, 90))
-        for row in range(0, height + 1, 8):
+        for row in range(0, region_height + 1, 8):
             draw.line([(0, row * tile_height), (canvas.width, row * tile_height)],
                       fill=(255, 0, 0, 90))
     return canvas
@@ -193,6 +195,7 @@ def main():
     parser.add_argument("source", help=".tmx file, or a directory of them")
     parser.add_argument("-o", "--output", help="output .png (or output dir for a directory)")
     parser.add_argument("--grid", action="store_true", help="overlay an 8-tile red grid")
+    parser.add_argument("--region", help="x,y,width,height in tiles: only that part (all.tmx is slow)")
     parser.add_argument("--layers", help="comma separated layer names to draw, others skipped")
     arguments = parser.parse_args()
 
@@ -216,7 +219,8 @@ def main():
         return 0
 
     output = arguments.output or (arguments.source[:-4] + ".png")
-    render(arguments.source, wanted, arguments.grid).save(output)
+    region = tuple(int(value) for value in arguments.region.split(",")) if arguments.region else None
+    render(arguments.source, wanted, arguments.grid, region).save(output)
     print("wrote " + output)
     return 0
 

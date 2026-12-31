@@ -356,6 +356,8 @@ void LoadMapAll::addSeaContent(Tiled::Map &worldMap,const SettingsAll::SettingsE
     //more, a cliff or a wood far more: the way follows the sea, walks the beach
     //when it must and only cuts through what really blocks it.
     unsigned int laneCount=0;
+    const unsigned int laneSideMargin=((mapWidth<mapHeight)?mapWidth:mapHeight)/2-2;
+    std::vector<unsigned char> laneCells(worldWidth*worldHeight,0);
     //the ground beside every beach: where the walk to the town starts
     std::vector<unsigned int> shoreLandings;
     //every water cell of a lane that touches walkable ground: the beaches of the
@@ -382,123 +384,146 @@ void LoadMapAll::addSeaContent(Tiled::Map &worldMap,const SettingsAll::SettingsE
                 //other: a BEACH is a water cell of the first (or last) two chunks
                 //of the route that touches ground the player can stand on. What
                 //happens on land is the SHORE PATH's business, not the lane's.
-                std::vector<unsigned char> isTarget(worldWidth*worldHeight,0);
-                std::vector<unsigned int> cost(worldWidth*worldHeight,0xFFFFFFFF);
-                std::vector<int> parent(worldWidth*worldHeight,-1);
-                std::priority_queue<std::pair<unsigned int,unsigned int>,
-                        std::vector<std::pair<unsigned int,unsigned int> >,
-                        std::greater<std::pair<unsigned int,unsigned int> > > walk;
-                {
-                    unsigned int endIndex=0;
-                    while(endIndex<2)
-                    {
-                        //the land end and the first sea chunk next to it
-                        const unsigned int landChunk=(endIndex==0)?startChunk:endChunk;
-                        const unsigned int seaChunk=(endIndex==0)?route.chunks.at(1)
-                                                                :route.chunks.at(route.chunks.size()-2);
-                        unsigned int side=0;
-                        while(side<2)
-                        {
-                            const unsigned int chunk=(side==0)?landChunk:seaChunk;
-                            const unsigned int x0=(chunk%mapXCount)*mapWidth;
-                            const unsigned int y0=(chunk/mapXCount)*mapHeight;
-                            unsigned int localY=0;
-                            while(localY<mapHeight)
-                            {
-                                unsigned int localX=0;
-                                while(localX<mapWidth)
-                                {
-                                    const unsigned int cell=(x0+localX)+(y0+localY)*worldWidth;
-                                    if(water.at(cell)!=0 && blocked.at(cell)==0)
-                                    {
-                                        //a BEACH: ground beside it the player stands on
-                                        const int stepX[4]={-1,1,0,0};
-                                        const int stepY[4]={0,0,-1,1};
-                                        bool beach=false;
-                                        unsigned int direction=0;
-                                        while(direction<4)
-                                        {
-                                            const int shoreX=(int)(x0+localX)+stepX[direction];
-                                            const int shoreY=(int)(y0+localY)+stepY[direction];
-                                            if(shoreX>=0 && shoreY>=0 && shoreX<(int)worldWidth
-                                                    && shoreY<(int)worldHeight)
-                                            {
-                                                const unsigned int shore=(unsigned int)shoreX
-                                                        +(unsigned int)shoreY*worldWidth;
-                                                if(water.at(shore)==0 && blocked.at(shore)==0)
-                                                    beach=true;
-                                            }
-                                            direction++;
-                                        }
-                                        if(beach)
-                                        {
-                                            if(endIndex==0)
-                                            {
-                                                if(cost.at(cell)!=0)
-                                                {
-                                                    cost[cell]=0;
-                                                    walk.push(std::pair<unsigned int,unsigned int>(0,cell));
-                                                }
-                                            }
-                                            else
-                                                isTarget[cell]=1;
-                                        }
-                                    }
-                                    localX++;
-                                }
-                                localY++;
-                            }
-                            side++;
-                        }
-                        endIndex++;
-                    }
-                }
+                std::vector<unsigned char> isTarget;
+                std::vector<unsigned int> cost;
+                std::vector<int> parent;
                 int reached=-1;
-                while(!walk.empty() && reached<0)
+                //from the land map itself, by a cliff the shore path cuts if it has to; only
+                //then from a coast of the sea map next to it
+                unsigned int attempt=0;
+                while(attempt<4 && reached<0)
                 {
-                    const std::pair<unsigned int,unsigned int> top=walk.top();
-                    walk.pop();
-                    const unsigned int cell=top.second;
-                    if(top.first<=cost.at(cell))
+                    const unsigned int chunkSides=(attempt<2)?1:2;
+                    const bool cutCliff=(attempt%2==1);
+                    isTarget.assign(worldWidth*worldHeight,0);
+                    cost.assign(worldWidth*worldHeight,0xFFFFFFFF);
+                    parent.assign(worldWidth*worldHeight,-1);
+                    std::priority_queue<std::pair<unsigned int,unsigned int>,
+                            std::vector<std::pair<unsigned int,unsigned int> >,
+                            std::greater<std::pair<unsigned int,unsigned int> > > walk;
                     {
-                        const unsigned int cellX=cell%worldWidth;
-                        const unsigned int cellY=cell/worldWidth;
-                        if(isTarget.at(cell)!=0 && cost.at(cell)>0)
-                            reached=(int)cell;
-                        else
+                        unsigned int endIndex=0;
+                        while(endIndex<2)
                         {
-                            const int stepX[4]={-1,1,0,0};
-                            const int stepY[4]={0,0,-1,1};
-                            unsigned int direction=0;
-                            while(direction<4)
+                            //the land end and the first sea chunk next to it
+                            const unsigned int landChunk=(endIndex==0)?startChunk:endChunk;
+                            const unsigned int seaChunk=(endIndex==0)?route.chunks.at(1)
+                                                                    :route.chunks.at(route.chunks.size()-2);
+                            unsigned int side=0;
+                            while(side<chunkSides)
                             {
-                                const int nextX=(int)cellX+stepX[direction];
-                                const int nextY=(int)cellY+stepY[direction];
-                                if(nextX>=0 && nextY>=0 && nextX<(int)worldWidth && nextY<(int)worldHeight)
+                                const unsigned int chunk=(side==0)?landChunk:seaChunk;
+                                const unsigned int x0=(chunk%mapXCount)*mapWidth;
+                                const unsigned int y0=(chunk/mapXCount)*mapHeight;
+                                unsigned int localY=0;
+                                while(localY<mapHeight)
                                 {
-                                    const unsigned int next=(unsigned int)nextX+(unsigned int)nextY*worldWidth;
-                                    const unsigned int fromChunk=(cellX/mapWidth)+(cellY/mapHeight)*mapXCount;
-                                    const unsigned int toChunk=((unsigned int)nextX/mapWidth)
-                                            +((unsigned int)nextY/mapHeight)*mapXCount;
-                                    //WATER ONLY, inside the route, and a border is
-                                    //only crossed between two chunks the route links
-                                    bool legal=(routePosition.at(toChunk)>=0
-                                                && water.at(next)!=0 && blocked.at(next)==0);
-                                    if(legal && toChunk!=fromChunk)
-                                        if(abs(routePosition.at(toChunk)-routePosition.at(fromChunk))!=1)
-                                            legal=false;
-                                    if(legal && cost.at(cell)+1<cost.at(next))
+                                    unsigned int localX=0;
+                                    while(localX<mapWidth)
                                     {
-                                        cost[next]=cost.at(cell)+1;
-                                        parent[next]=(int)cell;
-                                        walk.push(std::pair<unsigned int,unsigned int>(cost.at(next),next));
+                                        const unsigned int cell=(x0+localX)+(y0+localY)*worldWidth;
+                                        if(water.at(cell)!=0 && blocked.at(cell)==0)
+                                        {
+                                            //a BEACH: ground beside it the player stands on
+                                            const int stepX[4]={-1,1,0,0};
+                                            const int stepY[4]={0,0,-1,1};
+                                            bool beach=false;
+                                            unsigned int direction=0;
+                                            while(direction<4)
+                                            {
+                                                const int shoreX=(int)(x0+localX)+stepX[direction];
+                                                const int shoreY=(int)(y0+localY)+stepY[direction];
+                                                if(shoreX>=0 && shoreY>=0 && shoreX<(int)worldWidth
+                                                        && shoreY<(int)worldHeight)
+                                                {
+                                                    const unsigned int shore=(unsigned int)shoreX
+                                                            +(unsigned int)shoreY*worldWidth;
+                                                    //the ground of a map the route does not link is no way
+                                                    //to anywhere
+                                                    const unsigned int shoreChunk=(unsigned int)shoreX/mapWidth
+                                                            +(unsigned int)shoreY/mapHeight*mapXCount;
+                                                    if(water.at(shore)==0 && (blocked.at(shore)==0 || cutCliff)
+                                                            && routePosition.at(shoreChunk)>=0)
+                                                        beach=true;
+                                                }
+                                                direction++;
+                                            }
+                                            if(beach)
+                                            {
+                                                if(endIndex==0)
+                                                {
+                                                    if(cost.at(cell)!=0)
+                                                    {
+                                                        cost[cell]=0;
+                                                        walk.push(std::pair<unsigned int,unsigned int>(0,cell));
+                                                    }
+                                                }
+                                                else
+                                                    isTarget[cell]=1;
+                                            }
+                                        }
+                                        localX++;
                                     }
+                                    localY++;
                                 }
-                                direction++;
+                                side++;
+                            }
+                            endIndex++;
+                        }
+                    }
+                    while(!walk.empty() && reached<0)
+                    {
+                        const std::pair<unsigned int,unsigned int> top=walk.top();
+                        walk.pop();
+                        const unsigned int cell=top.second;
+                        if(top.first<=cost.at(cell))
+                        {
+                            const unsigned int cellX=cell%worldWidth;
+                            const unsigned int cellY=cell/worldWidth;
+                            if(isTarget.at(cell)!=0 && cost.at(cell)>0)
+                                reached=(int)cell;
+                            else
+                            {
+                                const int stepX[4]={-1,1,0,0};
+                                const int stepY[4]={0,0,-1,1};
+                                unsigned int direction=0;
+                                while(direction<4)
+                                {
+                                    const int nextX=(int)cellX+stepX[direction];
+                                    const int nextY=(int)cellY+stepY[direction];
+                                    if(nextX>=0 && nextY>=0 && nextX<(int)worldWidth && nextY<(int)worldHeight)
+                                    {
+                                        const unsigned int next=(unsigned int)nextX+(unsigned int)nextY*worldWidth;
+                                        const unsigned int fromChunk=(cellX/mapWidth)+(cellY/mapHeight)*mapXCount;
+                                        const unsigned int toChunk=((unsigned int)nextX/mapWidth)
+                                                +((unsigned int)nextY/mapHeight)*mapXCount;
+                                        //WATER ONLY, inside the route, and a border is
+                                        //only crossed between two chunks the route links
+                                        bool legal=(routePosition.at(toChunk)>=0
+                                                    && water.at(next)!=0 && blocked.at(next)==0);
+                                        if(legal && toChunk!=fromChunk)
+                                            if(abs(routePosition.at(toChunk)-routePosition.at(fromChunk))!=1)
+                                                legal=false;
+                                        //MIDDLE OF THE MAP: the nearer a side the route does
+                                        //not cross, the dearer
+                                        const unsigned int side=closedSideDistance(setting,(unsigned int)nextX,
+                                                                                   (unsigned int)nextY);
+                                        const unsigned int stepCost=1+((side<laneSideMargin)?laneSideMargin-side:0);
+                                        if(legal && cost.at(cell)+stepCost<cost.at(next))
+                                        {
+                                            cost[next]=cost.at(cell)+stepCost;
+                                            parent[next]=(int)cell;
+                                            walk.push(std::pair<unsigned int,unsigned int>(cost.at(next),next));
+                                        }
+                                    }
+                                    direction++;
+                                }
                             }
                         }
                     }
+                    attempt++;
                 }
+                const bool cliffCut=(attempt==2 || attempt==4);
                 if(reached<0)
                 {
                     //NO WATER JOINS THE TWO BEACHES: the link becomes a FERRY
@@ -537,6 +562,7 @@ void LoadMapAll::addSeaContent(Tiled::Map &worldMap,const SettingsAll::SettingsE
                         const unsigned int tileX=cell%worldWidth;
                         const unsigned int tileY=cell/worldWidth;
                         allowed[cell]=1;
+                        laneCells[cell]=1;
                         //where the lane touches ground the player stands on, it is
                         //a beach: the pool is grown from there and nowhere else
                         {
@@ -550,7 +576,8 @@ void LoadMapAll::addSeaContent(Tiled::Map &worldMap,const SettingsAll::SettingsE
                                 if(shoreX>=0 && shoreY>=0 && shoreX<(int)worldWidth && shoreY<(int)worldHeight)
                                 {
                                     const unsigned int shore=(unsigned int)shoreX+(unsigned int)shoreY*worldWidth;
-                                    if(water.at(shore)==0 && blocked.at(shore)==0)
+                                    const bool laneEnd=((int)cell==reached || parent.at(cell)<0);
+                                    if(water.at(shore)==0 && (blocked.at(shore)==0 || (cliffCut && laneEnd)))
                                     {
                                         poolSeeds.push_back(cell);
                                         shoreLandings.push_back(shore);
@@ -819,6 +846,25 @@ void LoadMapAll::addSeaContent(Tiled::Map &worldMap,const SettingsAll::SettingsE
         }
     }
 
+    //=== 6a) NOTHING IS SWUM UP TO THE EDGE OF A MAP =========================
+    //a side no map is linked behind keeps a strip of closed water, so the rock stands
+    //INSIDE the map and the player never bumps into nothing. A lake gives one tile.
+    {
+        unsigned int cell=0;
+        while(cell<worldWidth*worldHeight)
+        {
+            if(allowed.at(cell)!=0 && laneCells.at(cell)==0)
+            {
+                const unsigned int tileX=cell%worldWidth;
+                const unsigned int tileY=cell/worldWidth;
+                const unsigned int strip=(openSea.at(cell)!=0)?3+seaNoise(tileX,tileY,setting.seed+577,10)*3/256:1;
+                if(closedSideDistance(setting,tileX,tileY)<strip)
+                    allowed[cell]=0;
+            }
+            cell++;
+        }
+    }
+
     //=== 6b) THE EDGE IS RAGGED ==============================================
     //A wall drawn along a straight edge reads as a wall, and one straight rock
     //line with a single rock nudged out every N tiles reads as WORSE: a pattern.
@@ -835,7 +881,8 @@ void LoadMapAll::addSeaContent(Tiled::Map &worldMap,const SettingsAll::SettingsE
             unsigned int cell=0;
             while(cell<worldWidth*worldHeight)
             {
-                if(water.at(cell)!=0 && blocked.at(cell)==0 && allowed.at(cell)==0)
+                if(water.at(cell)!=0 && blocked.at(cell)==0 && allowed.at(cell)==0
+                        && closedSideDistance(setting,cell%worldWidth,cell/worldWidth)>1)
                 {
                     const int cellX=(int)(cell%worldWidth);
                     const int cellY=(int)(cell/worldWidth);
@@ -1465,6 +1512,7 @@ void LoadMapAll::addSeaContent(Tiled::Map &worldMap,const SettingsAll::SettingsE
     //the whole way is masked, so the vegetation brushed next does not close it.
     unsigned int shorePathCells=0;
     unsigned int shorePathOpened=0;
+    unsigned int shoreWithoutWay=0;
     {
         unsigned int landingIndex=0;
         while(landingIndex<shoreLandings.size())
@@ -1531,9 +1579,18 @@ void LoadMapAll::addSeaContent(Tiled::Map &worldMap,const SettingsAll::SettingsE
                                     //ON FOOT, and on the maps that were written: the
                                     //water is not a way to the town, and a chunk with
                                     //no map is not a place the player can ever be
-                                    if(water.at(next)==0 && mapPathDirection[nextChunk]!=0)
+                                    const unsigned int chunk=((unsigned int)cellX/mapWidth)
+                                            +((unsigned int)cellY/mapHeight)*mapXCount;
+                                    const Orientation sides[4]={Orientation_left,Orientation_right,
+                                                                Orientation_top,Orientation_bottom};
+                                    if(water.at(next)==0 && mapPathDirection[nextChunk]!=0
+                                            && (nextChunk==chunk || (mapPathDirection[chunk]&sides[direction])!=0))
                                     {
-                                        const unsigned int stepCost=(blocked.at(next)!=0)?costBlocked:costOpen;
+                                        //the trees close the sides no map is behind: not along them
+                                        const unsigned int side=closedSideDistance(setting,(unsigned int)nextX,
+                                                                                   (unsigned int)nextY);
+                                        const unsigned int stepCost=((blocked.at(next)!=0)?costBlocked:costOpen)
+                                                +((side<=closedSideTiles)?(closedSideTiles+1-side)*4:0);
                                         if(cost.at(cell)+stepCost<cost.at(next))
                                         {
                                             cost[next]=cost.at(cell)+stepCost;
@@ -1547,9 +1604,9 @@ void LoadMapAll::addSeaContent(Tiled::Map &worldMap,const SettingsAll::SettingsE
                         }
                     }
                 }
+                //a beach half way of a lane may have no way inland
                 if(!found)
-                    std::cerr << "no way on foot from the shore at " << landing%worldWidth
-                              << "," << landing/worldWidth << " to a town" << std::endl;
+                    shoreWithoutWay++;
                 else
                 {
                     int walkCell=targetCell;
@@ -1596,7 +1653,8 @@ void LoadMapAll::addSeaContent(Tiled::Map &worldMap,const SettingsAll::SettingsE
     std::cout << "sea: " << laneCount << " lane(s) drawn, "
               << poolCount << " beach pool(s), "
               << shorePathCells << " cell(s) of shore path to a town ("
-              << shorePathOpened << " opened), "
+              << shorePathOpened << " opened, "
+              << shoreWithoutWay << " shore cell(s) with no way inland), "
               << mooredBoats << " boat(s) moored, "
               << seaDecorationCount << " decoration(s), " << swimmerCount << " swimmer(s)"
               << std::endl;
