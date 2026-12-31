@@ -2709,3 +2709,23 @@ uint16_t TilesetBuilder::behavior(const DecodedMap &map, uint16_t metatileId) co
 {
     return tilesetFor(map).behavior(metatileId);
 }
+
+bool TilesetBuilder::isLava(const DecodedMap &map, uint16_t metatileId) const
+{
+    const QImage image=tilesetFor(map).renderMetatile(metatileId);
+    int red=0;
+    int y=0;
+    while(y<image.height())
+    {
+        int x=0;
+        while(x<image.width())
+        {
+            const QRgb p=image.pixel(x,y);
+            if(qAlpha(p)==255 && qRed(p)>180 && qGreen(p)<90 && qBlue(p)<50)
+                red++;
+            x++;
+        }
+        y++;
+    }
+    return red*100>=image.width()*image.height()*85;
+}

@@ -525,8 +525,8 @@ bool FullWriter::writeCompleteness()
         return false;
     if(!writeTextFile(outRoot_ + "/map/visualcategory.xml",
             "<visual>\n    <category id=\"indoor\"/>\n    <category id=\"outdoor\">\n"
-            "        <event id=\"day\" value=\"night\" color=\"#000099\" alpha=\"50\"/>\n    </category>\n"
-            "    <category id=\"city\"><event id=\"day\" value=\"night\" color=\"#000099\" alpha=\"50\"/></category>\n"
+            "        <event id=\"day\" value=\"night\" color=\"#000099\" alpha=\"100\"/>\n    </category>\n"
+            "    <category id=\"city\"><event id=\"day\" value=\"night\" color=\"#000099\" alpha=\"100\"/></category>\n"
             "    <category id=\"cave\" color=\"#000000\" alpha=\"60\"/>\n</visual>\n"))
         return false;
     // fight backgrounds (placeholder platforms; background is solid)

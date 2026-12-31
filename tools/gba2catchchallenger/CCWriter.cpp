@@ -11,6 +11,7 @@
 #include <cctype>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <sstream>
 #include <thread>
@@ -299,9 +300,10 @@ static bool layerHasTile(const std::vector<uint32_t> &gids)
 
 // One tile <layer> element; data is the already-encoded payload from encodeLayer.
 static void emitTileLayer(std::ostream &out, int &layerId, const char *name,
-                          uint32_t w, uint32_t h, const std::string &data)
+                          uint32_t w, uint32_t h, const std::string &data, const bool visible=true)
 {
-    out << " <layer id=\"" << layerId++ << "\" name=\"" << name << "\" width=\"" << w << "\" height=\"" << h << "\">\n";
+    out << " <layer id=\"" << layerId++ << "\" name=\"" << name << "\" width=\"" << w << "\" height=\"" << h
+        << (visible ? "\">\n" : "\" visible=\"0\">\n");
     out << "  <data encoding=\"base64\" compression=\"zstd\">" << data << "</data>\n </layer>\n";
 }
 
@@ -658,7 +660,7 @@ static void renderGuardWorker(RenderGuardQueue *q, RenderGuardResult *out)
         while(i<layers.size())
         {
             Tiled::Layer *L=layers.at(i);
-            if(L->isTileLayer() && !L->asTileLayer()->isEmpty())
+            if(L->isTileLayer() && L->isVisible() && !L->asTileLayer()->isEmpty())
             {
                 out->layers++;
                 QImage variant=renderTiledLayers(renderer,layers,bounds,i);
@@ -1002,6 +1004,9 @@ void CCWriter::writeMap(const DecodedMap &map)
     // passable via the layer's walkOn monsterCollision (map/layers.xml), collisions
     // block (254), ledges 250-253.  (CatchChallenger re-orders tile layers at load,
     // so this must NOT depend on layer order — disjoint + OR-merge do not.)
+    std::vector<uint32_t> lights(cells,0);// the lava, seen as light at night and in caves
+    uint32_t lavaCells=0;
+    std::map<uint16_t,bool> lavaMetatiles;
     uint32_t c=0;
     while(c<cells)
     {
@@ -1010,6 +1015,13 @@ void CCWriter::writeMap(const DecodedMap &map)
         uint8_t collisionBits=static_cast<uint8_t>((block>>10) & 0x3);
         uint32_t g=tilesets_.groundGid(map,static_cast<int>(c%map.width),static_cast<int>(c/map.width));
         uint32_t og=tilesets_.overGid(map,metatile);
+        if(lavaMetatiles.find(metatile)==lavaMetatiles.cend())
+            lavaMetatiles[metatile]=map.mapType!=8 && tilesets_.isLava(map,metatile);
+        if(lavaMetatiles.at(metatile))
+        {
+            lights[c]=g;
+            lavaCells++;
+        }
 
         uint16_t beh=tilesets_.behavior(map,metatile);
         Terrain t=decoder_.terrain(beh);
@@ -1183,6 +1195,9 @@ void CCWriter::writeMap(const DecodedMap &map)
     // Gen3 corridors that expect the rock to be smashed through.
     if(anyRock)
         emitTileLayer(out,layerId,"RockSmash",w,h,encodeLayer(rockLayer));
+    // A few red cells are a roof or a carpet, lava is a surface.
+    if(lavaCells>=12)
+        emitTileLayer(out,layerId,"Lights",w,h,encodeLayer(lights),false);
 
     // Moving group: warps -> door, connections -> border-*.
     out << " <objectgroup id=\"100\" name=\"Moving\">\n";

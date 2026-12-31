@@ -128,6 +128,8 @@ public:
     std::vector<std::pair<uint32_t,std::string> > tilesetRefs(const DecodedMap &map) const;
 
     uint16_t behavior(const DecodedMap &map, uint16_t metatileId) const;
+    // True when the metatile is plain red lava: no behaviour byte tells it.
+    bool isLava(const DecodedMap &map, uint16_t metatileId) const;
     // True when the metatile's lifted "over" (WalkBehind) tile is fully opaque
     // (every pixel alpha 255) — i.e. it would completely hide a layer below it.
     // Used by the CCWriter per-layer visibility guard.
