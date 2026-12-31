@@ -211,6 +211,8 @@ zonecapture point have not the zone attribute: for bot id: %d,%d
 # Valgrind: its verdict is the exit code
 ==%d==%s
 
+# A main datapack without quests
+Unable to open: %s/quests/, errno: %d
 # Walk through a door
 getBot() mapIndex=%d found, but no bot at (%d,%d).
 tp[%d] src=(%d,%d) -> map=%d(%d,%d)

@@ -295,13 +295,7 @@ bool Map_loader::loadExtraXml(CommonMap &mapFinal,const std::string &file, std::
             //const MonstersCollision &monstersCollision=CommonDatapack::commonDatapack.monstersCollision.at(index);
             const MonstersCollisionTemp &monstersCollisionTemp=CommonDatapack::commonDatapack.get_monstersCollisionTemp().at(index);
             const std::vector<std::string> &searchList=monstersCollisionTemp.defautMonsterTypeList;
-            unsigned int index_search=0;
-            while(index_search<searchList.size())
-            {
-                if(monsterTypeList.find(searchList.at(index_search))!=monsterTypeList.cend())
-                    break;
-                index_search++;
-            }
+            const unsigned int index_search=indexOfMonsterType(monsterTypeList,searchList);
             if(index_search<searchList.size())
             {
                 uint8_t tempZoneNumberIndex=0;
@@ -338,13 +332,7 @@ bool Map_loader::loadExtraXml(CommonMap &mapFinal,const std::string &file, std::
                         {
                             const MonstersCollisionTemp::MonstersCollisionEvent &monstersCollisionEvent=monstersCollisionTemp.events.at(event_index);
                             const std::vector<std::string> &searchList=monstersCollisionEvent.monsterTypeList;
-                            unsigned int index_search=0;
-                            while(index_search<searchList.size())
-                            {
-                                if(monsterTypeList.find(searchList.at(index_search))!=monsterTypeList.cend())
-                                    break;
-                                index_search++;
-                            }
+                            const unsigned int index_search=indexOfMonsterType(monsterTypeList,searchList);
                             if(index_search<searchList.size())
                             {
                                 MonstersCollisionValue::MonstersCollisionValueOnCondition monstersCollisionValueOnCondition;
@@ -661,6 +649,27 @@ bool Map_loader::loadExtraXml(CommonMap &mapFinal,const std::string &file, std::
     xmlDocsToKeepInternal.push_back(domDocument);
     #endif
     return true;
+}
+
+//the types absent of the map are into monsterTypeList too, empty: the first one with monsters is used,
+//else the first known, else searchList.size()
+unsigned int Map_loader::indexOfMonsterType(const std::unordered_map<std::string,std::vector<MapMonster> > &monsterTypeList,const std::vector<std::string> &searchList)
+{
+    unsigned int firstKnown=static_cast<unsigned int>(searchList.size());
+    unsigned int index=0;
+    while(index<searchList.size())
+    {
+        const std::unordered_map<std::string,std::vector<MapMonster> >::const_iterator type=monsterTypeList.find(searchList.at(index));
+        if(type!=monsterTypeList.cend())
+        {
+            if(!type->second.empty())
+                return index;
+            if(firstKnown==searchList.size())
+                firstKnown=index;
+        }
+        index++;
+    }
+    return firstKnown;
 }
 
 std::vector<MapMonster> Map_loader::loadSpecificMonster(const std::string &fileName,const std::string &monsterType)

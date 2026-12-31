@@ -159,11 +159,11 @@ def play_line(output):
     return {k: int(v) for k, v in re.findall(r"(\w+)=(\d+)", lines[-1])} if lines else {}
 
 
-def run_fleet(bot_bin, port, bots, seconds, login, log_path):
+def run_fleet(bot_bin, port, bots, seconds, login, log_path, datapack=None):
     """bot-bench --play over TCP. Returns (problems, counters)."""
     args = diagnostic.runtime_wrapper(DIAG) + [
         bot_bin, "--host", "127.0.0.1", "--port", str(port), "--bots", str(bots),
-        "--login", login, "--pass", login, "--datapack", datapack_stage.staged_local(DATAPACK),
+        "--login", login, "--pass", login, "--datapack", datapack or datapack_stage.staged_local(DATAPACK),
         "--play", "--seconds", str(seconds)]
     diagnostic.record_cmd(args, os.path.dirname(bot_bin))
     with open(log_path, "wb") as log:
@@ -250,6 +250,11 @@ def ask_a_bot(client):
     return None
 
 
+def fights_at_night(log_text):
+    night = re.findall(r"event 0 changed to 1\n(.*?)(?=event 0 changed to 0\n|\Z)", log_text, re.S)
+    return sum(part.count("is in front of wild monster") for part in night)
+
+
 def play_case(client_name, binary, lan, bot_bin):
     name = f"{client_name} {'open to LAN' if lan else 'solo'} {BOTS} bots {PLAY_SECONDS}s"
     run_dir = new_run_dir(f"{client_name}-{'lan' if lan else 'solo'}")
@@ -290,7 +295,10 @@ def play_case(client_name, binary, lan, bot_bin):
         problems += [f"no {key} in {PLAY_SECONDS}s" for key in ("fights", "chats", "reconnects")
                      if last[key] == 0]
         with open(client.log_path, encoding="utf-8", errors="replace") as log:
-            seen = log.read().count("event 0 changed to ")
+            log_text = log.read()
+        seen = log_text.count("event 0 changed to ")
+        if not lan and fights_at_night(log_text) == 0:
+            problems.append("no wild fight at night: the grass without night monsters has to keep the ones of the day")
         if not lan and (seen < len(samples) - 1 or last["events"] < seen * BOTS / 2):
             problems.append(f"day/night changed {len(samples)} times, seen {seen} times by the "
                             f"player, {last['events']} by the {BOTS} bots")
@@ -301,17 +309,29 @@ def play_case(client_name, binary, lan, bot_bin):
     check(name, problems, detail)
 
 
-def fleet_case(server_bin, bot_bin):
-    name = f"server-cli {FLEET_BOTS} bots {FLEET_SECONDS}s"
-    run_dir = new_run_dir("server-cli")
+def fleet_case(server_bin, bot_bin, maincode, port):
+    problems, counters, log_path = play_on_server(server_bin, bot_bin, maincode, port, "server-cli-" + maincode,
+                                                  FLEET_BOTS, FLEET_SECONDS)
+    if maincode == "test" and counters.get("fights", 0) == 0:
+        problems.append("no fight: the regression was not exercised")
+    if counters.get("events", 0) < FLEET_BOTS / 2:
+        problems.append("the day/night change of each minute did not reach the bots")
+    check(f"server-cli {maincode} {FLEET_BOTS} bots {FLEET_SECONDS}s", problems + log_check.problems(log_path),
+          str(counters))
+
+
+def play_on_server(server_bin, bot_bin, maincode, port, run_name, bots, seconds, datapack=None):
+    """Bots playing on a new server. Returns (problems, counters, log of the server)."""
+    datapack = datapack or datapack_stage.staged_local(DATAPACK)
+    run_dir = new_run_dir(run_name)
     shutil.copy2(server_bin, run_dir)
-    os.symlink(datapack_stage.staged_local(DATAPACK), os.path.join(run_dir, "datapack"))
+    os.symlink(datapack, os.path.join(run_dir, "datapack"))
     with open(os.path.join(run_dir, "server-properties.xml"), "w", encoding="utf-8") as conf:
         conf.write('<?xml version="1.0"?>\n<configuration>\n'
-                   f'    <server-port value="{SERVER_PORT}"/>\n    <server-ip value=""/>\n'
+                   f'    <server-port value="{port}"/>\n    <server-ip value=""/>\n'
                    '    <automatic_account_creation value="true"/>\n'
-                   f'    <max-players value="{FLEET_BOTS + 100}"/>\n'
-                   '    <content><mainDatapackCode value="test"/></content>\n'
+                   f'    <max-players value="{bots + 100}"/>\n'
+                   f'    <content><mainDatapackCode value="{maincode}"/></content>\n'
                    '    <programmedEvent><day><day><cycle value="2"/></day><night><cycle value="2"/>'
                    '<offset value="1"/></night></day></programmedEvent>\n'
                    '</configuration>\n')
@@ -330,19 +350,15 @@ def fleet_case(server_bin, bot_bin):
             bound = b"correctly bind" in log.read()
         time.sleep(0.2)
     if bound:
-        problems, counters = run_fleet(bot_bin, SERVER_PORT, FLEET_BOTS, FLEET_SECONDS, "fleet",
-                                       os.path.join(run_dir, "bots.log"))
-        if counters.get("fights", 0) == 0:
-            problems.append("no fight: the regression was not exercised")
-        if counters.get("events", 0) < FLEET_BOTS / 2:
-            problems.append("the day/night change of each minute did not reach the bots")
+        problems, counters = run_fleet(bot_bin, port, bots, seconds, "fleet",
+                                       os.path.join(run_dir, "bots.log"), datapack)
         if server.poll() is not None:
             problems.append(f"the server exited with {server.returncode}")
     else:
         problems.append(f"the server does not listen, see {log_path}")
     server.kill()
     server.wait()
-    check(name, problems + log_check.problems(log_path), str(counters))
+    return problems, counters, log_path
 
 
 def flood_case(client_name, binary):
@@ -419,7 +435,8 @@ def main():
             if bot_bin:
                 cases.append((play_case, (name, binary, True, bot_bin)))
     if server_bin and bot_bin:
-        cases.append((fleet_case, (server_bin, bot_bin)))
+        cases.append((fleet_case, (server_bin, bot_bin, "test", SERVER_PORT)))
+        cases.append((fleet_case, (server_bin, bot_bin, "generated", SERVER_PORT + 1)))
     threads = [threading.Thread(target=case, args=args) for case, args in cases]
     for thread in threads:
         thread.start()
@@ -430,7 +447,7 @@ def main():
     _fc.save(SCRIPT_NAME, failed)
     print(f"\n  {len(results) - len(failed)} passed, {len(failed)} failed")
     # 6 builds, then the cases: a missing one is a failure, not a silence
-    if failed or len(results) != 6 + 9:
+    if failed or len(results) != 6 + 10:
         sys.exit(1)
 
 

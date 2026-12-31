@@ -94,7 +94,8 @@ CLAUDE.md. The generator never calls it.
 
 ## 3. Verification still missing
 
-* **Play test.** Nothing has been walked through with the client. Structure,
+* **Play test.** Bots walk from every town on a real server (`test/testingsolobots.py` plays the start town), no human
+  has walked through it with the client. Structure,
   references and the engine map loader all pass, but nobody has entered a town,
   talked to an NPC and fought a gym in the generated world.
 * **Full engine load.** The map loader was only exercised over a 50 map sample

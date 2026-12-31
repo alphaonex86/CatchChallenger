@@ -139,6 +139,7 @@ public:
     static MapCondition xmlConditionToMapCondition(const std::string &conditionFile,const tinyxml2::XMLElement * const item);
     #endif
     std::vector<MapMonster> loadSpecificMonster(const std::string &fileName,const std::string &monsterType);
+    static unsigned int indexOfMonsterType(const std::unordered_map<std::string,std::vector<MapMonster> > &monsterTypeList,const std::vector<std::string> &searchList);
     #ifndef CATCHCHALLENGER_NOXML
     static std::unordered_map<std::string/*file*/, std::unordered_map<uint16_t/*id*/,tinyxml2::XMLElement *> > teleportConditionsUnparsed;
 
