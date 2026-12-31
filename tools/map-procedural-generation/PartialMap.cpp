@@ -120,6 +120,7 @@ bool PartialMap::save(const Tiled::Map &world, const unsigned int &minX, const u
             const Tiled::TileLayer * const castedLayer=static_cast<const Tiled::TileLayer *>(layer);
             //add zone of layer
             Tiled::TileLayer * tileLayer=new Tiled::TileLayer(castedLayer->name(),0,0,mapWidth,mapHeight);
+            tileLayer->setVisible(castedLayer->isVisible());
             bool haveContent=false;
             unsigned int y=0;
             while(y<mapHeight)

@@ -69,7 +69,7 @@ An architecture change is what is wanted here (roof shape, floors, porch, shop
 front...), not a colour change.
 
 ### 2.2 Town furniture
-No template exists for: benches, fences, lamp posts, wells, market stalls,
+No template exists for: benches, fences, wells, market stalls,
 statues, fountains. Drawn as a small tmx like `on-walkable/flower/bed/bed.tmx`, the decoration pass
 of 1.1 can place them.
 

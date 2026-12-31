@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.0" orientation="orthogonal" renderorder="right-down" width="1" height="3" tilewidth="16" tileheight="16">
+ <tileset firstgid="1" source="../../../../tileset/building/houses.tsx"/>
+ <tileset firstgid="2001" source="../../../../tileset/terrain/t1.tsx"/>
+ <layer name="Collisions" width="1" height="3">
+  <data encoding="base64" compression="zlib">
+   eNpjYICAY4wMDAADJwDI
+  </data>
+ </layer>
+ <layer name="WalkBehind" width="1" height="3">
+  <data encoding="base64" compression="zlib">
+   eNrrYGRgWA7EIAAAC7YBMg==
+  </data>
+ </layer>
+ <layer name="Lights" width="1" height="3" visible="0">
+  <data encoding="base64" compression="zlib">
+   eNpjYGBgmMUBwQAHlAFF
+  </data>
+ </layer>
+</map>

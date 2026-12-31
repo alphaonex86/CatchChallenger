@@ -631,6 +631,10 @@ Tiled::TileLayer *LoadMap::addTerrainLayer(Tiled::Map &tiledMap,const bool dotra
     tiledMap.addLayer(layerZoneWalkBehind);
     Tiled::TileLayer *layerZoneWalkBehind2=new Tiled::TileLayer("WalkBehind",0,0,tiledMap.width(),tiledMap.height());
     tiledMap.addLayer(layerZoneWalkBehind2);
+    //light of the night and of the caves: each pixel gives its colour, its alpha is the strength
+    Tiled::TileLayer *layerZoneLights=new Tiled::TileLayer("Lights",0,0,tiledMap.width(),tiledMap.height());
+    layerZoneLights->setVisible(false);
+    tiledMap.addLayer(layerZoneLights);
     Tiled::ObjectGroup *layerMoving=new Tiled::ObjectGroup("Moving",0,0);
     tiledMap.addLayer(layerMoving);
 
