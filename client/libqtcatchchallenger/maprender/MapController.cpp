@@ -615,21 +615,32 @@ void MapController::paintNightFilter(QPainter *painter,const QRectF &visible)
 {
     if(!nightFilter.isVisible())
         return;
-    std::vector<QPointF> lights;
+    std::vector<MapLights> lights;
     std::unordered_map<CATCHCHALLENGER_TYPE_MAPID,CatchChallenger::QMap_client *>::const_iterator map=CatchChallenger::QMap_client::all_map.cbegin();
     while(map!=CatchChallenger::QMap_client::all_map.cend())
     {
         const CatchChallenger::QMap_client * const mapFull=map->second;
-        if(mapFull!=NULL && mapFull->displayed)
+        if(mapFull!=NULL && mapFull->displayed && (!mapFull->litDoors.empty() || !mapFull->lightLayers.empty()))
         {
+            MapLights mapLights;
+            mapLights.mapIndex=map->first;
+            mapLights.position=QPoint(mapFull->relative_x_pixel,mapFull->relative_y_pixel);
+            mapLights.renderer=mapFull->tiledRender;
             unsigned int index=0;
+            while(index<mapFull->lightLayers.size())
+            {
+                mapLights.layers.push_back(mapFull->lightLayers.at(index).get());
+                index++;
+            }
+            index=0;
             while(index<mapFull->litDoors.size())
             {
                 const std::pair<COORD_TYPE,COORD_TYPE> &door=mapFull->litDoors.at(index);
-                lights.push_back(QPointF(mapFull->relative_x_pixel+door.first*CLIENT_BASE_TILE_SIZE+CLIENT_BASE_TILE_SIZE/2,
-                                         mapFull->relative_y_pixel+door.second*CLIENT_BASE_TILE_SIZE+CLIENT_BASE_TILE_SIZE/2));
+                mapLights.doors.push_back(mapLights.position+QPoint(door.first*CLIENT_BASE_TILE_SIZE+CLIENT_BASE_TILE_SIZE/2,
+                                                                   door.second*CLIENT_BASE_TILE_SIZE+CLIENT_BASE_TILE_SIZE/2));
                 index++;
             }
+            lights.push_back(mapLights);
         }
         ++map;
     }

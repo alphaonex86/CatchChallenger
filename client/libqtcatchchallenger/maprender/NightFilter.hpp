@@ -1,16 +1,33 @@
 #ifndef CATCHCHALLENGER_NIGHTFILTER_H
 #define CATCHCHALLENGER_NIGHTFILTER_H
 
+#include "../../../general/base/GeneralType.hpp"
+
 #include <QColor>
+#include <QImage>
 #include <QPixmap>
-#include <QPointF>
+#include <QPoint>
 #include <QRect>
 #include <vector>
 
 class QPainter;
+namespace Tiled {
+class MapRenderer;
+class TileLayer;
+}
 
-//The colour put over the map (night, cave...), with a soft hole in it around each
-//lit door. Coordinates are map pixels. Drawn by both clients after the map.
+//What gives light on a displayed map
+struct MapLights
+{
+    CATCHCHALLENGER_TYPE_MAPID mapIndex;
+    QPoint position;//of the map, in the scene
+    Tiled::MapRenderer *renderer;
+    std::vector<const Tiled::TileLayer *> layers;//"Lights": the pixels are the light, colour and strength (alpha)
+    std::vector<QPoint> doors;//centre of the lit doors, in the scene
+};
+
+//The colour put over the map (night, cave...), removed and tinted where there is light.
+//Coordinates are map pixels. Drawn by both clients after the map.
 class NightFilter
 {
 public:
@@ -18,17 +35,18 @@ public:
     void setColor(const QColor &color,const unsigned int &steps);//steps=0: at once
     bool nextStep();//false once the colour is reached
     bool isVisible() const;
-    void paint(QPainter *painter,const QRectF &visible,const std::vector<QPointF> &lights);
+    void paint(QPainter *painter,const QRectF &visible,const std::vector<MapLights> &maps);
 private:
-    void drawMask(const QRect &visible,const std::vector<QPointF> &lights);
+    void drawLight(const std::vector<MapLights> &maps);
+    void drawMask();
 
     QColor startColor,endColor,color;
     unsigned int step,stepCount;
-    //1 pixel for MASK_SCALE map pixels: cheap to draw again, and the smooth upscale is the blur
+    QRect area;//what light and mask cover, larger than the view to not draw them at each move
+    std::vector<std::pair<CATCHCHALLENGER_TYPE_MAPID,QPoint> > lightMaps;//the maps drawn into light
+    QImage light;//null if no light in this area
     QPixmap mask;
-    QRect maskArea;
     QColor maskColor;
-    std::vector<QPointF> maskLights;
 };
 
 #endif

@@ -184,6 +184,8 @@ void MapVisualiserOrder::layerChangeLevelAndTagsChange(QMap_client *tempMapObjec
             else
                 delete tempMapObject->tiledMap->takeLayerAt(index);
         }
+        else if(tempMapObject->tiledMap->layerAt(index)->isTileLayer() && tempMapObject->tiledMap->layerAt(index)->name()=="Lights")
+            tempMapObject->lightLayers.push_back(std::shared_ptr<Tiled::TileLayer>(tempMapObject->tiledMap->takeLayerAt(index)->asTileLayer()));
         /// for the animation of tile see MapVisualiser::applyTheAnimationTimer()
         else
             index++;

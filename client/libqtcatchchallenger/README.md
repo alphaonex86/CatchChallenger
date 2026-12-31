@@ -35,7 +35,7 @@ it goes here, the client only displays the result.
 | Datapack in RAM (texts + decoded images + tilesets) | `QtDatapackClientLoader`, `QtDatapackClientLoaderThread` |
 | Audio (opus decode, ambiance loop, volume; dropped by `CATCHCHALLENGER_NOAUDIO`) | `Audio`, `QInfiniteBuffer`, `ClientVariableAudio.hpp`, `audio.cmake` |
 | Map scene, player/bot/door/plant on map, fight trigger, pathfinding, map scale | `maprender/` (`MapVisualiser*` = `QGraphicsView`, `MapControllerMP`, `PathFinding`, `MonsterSheet`) |
-| Night, cave tint: colour of `map/visualcategory.xml` + light at the doors of the clear maps | `maprender/NightFilter`, `MapController::paintNightFilter()` (a `QGraphicsView` client gets it alone, one painting the map itself calls it after the map) |
+| Night, cave tint: colour of `map/visualcategory.xml` + light of the `Lights` layers and at the doors of the clear maps | `maprender/NightFilter`, `MapController::paintNightFilter()` (a `QGraphicsView` client gets it alone, one painting the map itself calls it after the map) |
 | CLI options, automation channel | `CliClientOptions`, `LocalListener` (+ `MapControllerMP::remoteActionExecute()`) |
 | Settings, language | `Settings` (`QSettings`), `Language` (`QTranslator`) |
 | Server discovery, news, updater, paid key | `LanBroadcastWatcher`, `FeedNews`, `InternetUpdater`, `Ultimate` |

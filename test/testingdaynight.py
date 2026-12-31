@@ -3,18 +3,23 @@
 
 Solo game, "/setevent day night" then "day" typed in the chat, screenshots through
 the automation channel. The night has to darken the map to blue, the doors of the
-houses have to stay lit, the day has to come back as it was. The spots are those of
-the city of the "test" maincode: the player starts at 15,26."""
+houses have to stay lit, the day has to come back as it was. The city also gets a
+"Lights" layer holding a tile of lava and one of water: never drawn, but red and blue
+light once it is dark. The spots are those of the city of the "test" maincode: the player starts at 15,26."""
 import sys
 sys.dont_write_bytecode = True
 
+import base64
 import faulthandler
 import json
 import os
+import re
 import shutil
 import signal
+import struct
 import subprocess
 import time
+import zlib
 
 import wall_cap
 wall_cap.arm()
@@ -51,9 +56,14 @@ ON_MAP_TIMEOUT = 90
 FADE_TIMEOUT = 40  # the clients fade in 15s
 COMPILE_TIMEOUT = 900
 NICE_PREFIX = ["nice", "-n", "19", "ionice", "-c", "3"]
+PLAYER = (15, 26)
 # tile offset from the player (x, y)
 LIT_DOOR = (0, -1)
 FAR_FROM_DOORS = (3, 2)
+LAVA_LIGHT = (-3, 0)  # on the grass
+WATER_LIGHT = (-3, 1)  # touches the one of the lava, keeps its own colour
+LAVA_TILE = 416  # in animations.tsx
+WATER_TILE = 384
 
 CLIENTS = {
     "qtcpu800x600": ("client/qtcpu800x600/qtcpu800x600.pro",
@@ -62,6 +72,7 @@ CLIENTS = {
                  "CATCHCHALLENGER_BUILD_QTOPENGL_SINGLEPLAYER"),
 }
 RUN_ROOT = build_paths.build_path("client/build/run-daynight" + SUFFIX)
+LIT_DATAPACK = os.path.join(RUN_ROOT, "datapack")
 
 C_GREEN = "\033[92m"; C_RED = "\033[91m"; C_CYAN = "\033[96m"; C_RESET = "\033[0m"
 results = []
@@ -100,6 +111,26 @@ def run_cmd(args, cwd, timeout=COMPILE_TIMEOUT, env=None):
         return -1, f"TIMEOUT after {timeout}s"
 
 
+def make_lit_datapack():
+    """Copy of the staged datapack with the light of a lava and of a water tile."""
+    if os.path.isdir(LIT_DATAPACK):
+        shutil.rmtree(LIT_DATAPACK)
+    shutil.copytree(datapack_stage.staged_local(DATAPACK), LIT_DATAPACK)
+    path = os.path.join(LIT_DATAPACK, "map", "main", "test", "city.tmx")
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    width, height = [int(n) for n in re.search(r'<map [^>]*? width="(\d+)" height="(\d+)"', text).groups()]
+    first_gid = int(re.search(r'firstgid="(\d+)" source="[^"]*/animations.tsx"', text).group(1))
+    cells = [0] * (width * height)
+    for spot, tile in ((LAVA_LIGHT, LAVA_TILE), (WATER_LIGHT, WATER_TILE)):
+        cells[PLAYER[0] + spot[0] + (PLAYER[1] + spot[1]) * width] = first_gid + tile
+    data = base64.b64encode(zlib.compress(struct.pack(f"<{len(cells)}I", *cells))).decode()
+    layer = (f'<layer id="1000" name="Lights" width="{width}" height="{height}" visible="0">'
+             f'<data encoding="base64" compression="zlib">{data}</data></layer>\n')
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text.replace("<objectgroup", layer + "<objectgroup", 1))
+
+
 def build(client_name):
     """Path of the client, None if it does not compile."""
     pro, define = CLIENTS[client_name]
@@ -112,9 +143,10 @@ def build(client_name):
     if not ok:
         return None
     link = os.path.join(path, "datapack", "internal")
-    if not os.path.islink(link):
-        os.makedirs(os.path.dirname(link), exist_ok=True)
-        os.symlink(datapack_stage.staged_local(DATAPACK), link)
+    if os.path.islink(link):
+        os.remove(link)
+    os.makedirs(os.path.dirname(link), exist_ok=True)
+    os.symlink(LIT_DATAPACK, link)
     return os.path.join(path, "catchchallenger")
 
 
@@ -180,10 +212,20 @@ def look_at_the_night(client, problems):
         problems.append(f"the night is not bluer: {ground_day} -> {ground_night}")
     if door_night[0] < door_day[0] * 0.95:
         problems.append(f"the door is not lit: {door_day} -> {door_night}")
+    lava_day, lava_night = day.spot(LAVA_LIGHT), night.spot(LAVA_LIGHT)
+    if lava_day[0] > lava_day[1]:
+        problems.append(f"the Lights layer is seen by day: {lava_day}")
+    if lava_night[0] / lava_night[1] < 1.25 * lava_day[0] / lava_day[1]:
+        problems.append(f"no red light on the lava: {lava_day} -> {lava_night}")
+    water_day, water_night = day.spot(WATER_LIGHT), night.spot(WATER_LIGHT)
+    if water_night[2] / water_day[2] < 1.25 * lava_night[2] / lava_day[2]:
+        problems.append(f"no blue light on the water: {water_day} -> {water_night}")
     if difference(back.spot(FAR_FROM_DOORS), ground_day) > 1:
         problems.append(f"the day did not come back: {ground_day} -> {back.spot(FAR_FROM_DOORS)}")
     return (f"ground {[round(c) for c in ground_day]} -> {[round(c) for c in ground_night]}, "
-            f"door {[round(c) for c in door_day]} -> {[round(c) for c in door_night]}")
+            f"door {[round(c) for c in door_day]} -> {[round(c) for c in door_night]}, "
+            f"lava {[round(c) for c in lava_day]} -> {[round(c) for c in lava_night]}, "
+            f"water {[round(c) for c in water_day]} -> {[round(c) for c in water_night]}")
 
 
 def night_case(client_name, binary):
@@ -216,6 +258,7 @@ def main():
     if failed_cases is not None and not failed_cases:
         log_info("all previously passed, skipping (delete test/failed.json for full re-run)")
         return
+    make_lit_datapack()
     for client_name in CLIENTS:
         binary = build(client_name)
         if binary is not None:

@@ -20,6 +20,7 @@
 #include <mapobject.h>
 #include <objectgroup.h>
 #include <tile.h>
+#include <tilelayer.h>
 
 namespace Tiled {
 class MapObject;
@@ -57,6 +58,7 @@ public:
     std::vector<std::string> teleport_condition_texts;
 
     std::shared_ptr<Tiled::Map> tiledMap;
+    std::vector<std::shared_ptr<Tiled::TileLayer> > lightLayers;//"Lights", taken out of tiledMap: never drawn, see NightFilter
     Tiled::MapRenderer * tiledRender;
     Tiled::ObjectGroup * objectGroup;
     std::unordered_map<uint16_t/*ms*/,std::unordered_map<int/*minId*/,MapVisualiserOrder::Map_animation> > animatedObject;

@@ -214,6 +214,9 @@ void MapVisualiserOrder::layerChangeLevelAndTagsChange(Map_full *tempMapObject,b
             else
                 delete tempMapObject->tiledMap->takeLayerAt(index);
         }
+        //the light of the night, never drawn as tiles
+        else if(tempMapObject->tiledMap->layerAt(index)->name()=="Lights")
+            delete tempMapObject->tiledMap->takeLayerAt(index);
         /// for the animation of tile see MapVisualiser::applyTheAnimationTimer()
         else
             index++;
@@ -643,6 +646,9 @@ void Map2Png::layerChangeLevelAndTagsChange(Map_full *tempMapObject,bool hideThe
             else
                 delete tempMapObject->tiledMap->takeLayerAt(index);
         }
+        //the light of the night, never drawn as tiles
+        else if(tempMapObject->tiledMap->layerAt(index)->name()=="Lights")
+            delete tempMapObject->tiledMap->takeLayerAt(index);
         /// for the animation of tile see MapVisualiser::applyTheAnimationTimer()
         else
             index++;
