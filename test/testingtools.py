@@ -21,7 +21,9 @@ from remote_build import (start_remote_builds, collect_remote_results,
 import diagnostic
 import wall_cap
 wall_cap.arm()
+import build_datapacks
 import build_paths
+import datapack_start
 from cmd_helpers import clamp_local
 
 build_paths.ensure_root()
@@ -209,6 +211,30 @@ def test_map_generator_checkers(failed_cases):
             log_fail(name, f"rc={r.returncode}: {summary}" + "".join("\n    " + l for l in bad))
 
 
+def test_build_datapacks(failed_cases):
+    """The copy the operator plays on, in a build of Qt Creator, is the tested datapack."""
+    for copy in build_datapacks.copies():
+        name = f"datapack copy {os.path.relpath(copy, ROOT)}"
+        if should_run(name, failed_cases):
+            stale = build_datapacks.stale_files(build_datapacks.source_datapack(), copy)
+            if stale:
+                log_fail(name, f"{len(stale)} stale file(s), run test/build_datapacks.py --refresh: {stale[:8]}")
+            else:
+                log_pass(name, "up to date")
+
+
+def test_datapack_starts(failed_cases):
+    """A new player walks away from every start point, without item."""
+    for datapack in datapack_start.datapacks():
+        name = f"start points {os.path.relpath(datapack, os.path.dirname(ROOT))}"
+        if should_run(name, failed_cases):
+            checked, closed = datapack_start.closed_starts(datapack)
+            if closed or checked == 0:
+                log_fail(name, f"{len(closed)} of {checked} closed: {', '.join(closed)}")
+            else:
+                log_pass(name, f"{checked} open")
+
+
 MAP_GENERATOR_RUNS = [("map generator selftest", ["--selftest"]),
                       ("map generator fuzz", ["--fuzz", "24", "1"])]
 
@@ -293,7 +319,8 @@ def main():
     # Remote count comes from the same per-node iteration start_remote_builds
     # uses, so disabled/added nodes update the total automatically.
     remote_build_count = count_remote_tests(remote_pro_rels, diag=DIAG)
-    total_expected[0] = len(pro_files) + remote_build_count + 1 + len(generated_datapacks()) + len(MAP_GENERATOR_RUNS)
+    total_expected[0] = len(pro_files) + remote_build_count + 1 + len(generated_datapacks()) + len(MAP_GENERATOR_RUNS) \
+        + len(build_datapacks.copies()) + len(datapack_start.datapacks())
     log_info(f"total expected: {total_expected[0]} ({len(pro_files)} local + {remote_build_count} remote)")
 
     if diagnostic.is_active(DIAG):
@@ -312,6 +339,8 @@ def main():
             test_compile(pf)
         print()
 
+    test_build_datapacks(failed_cases)
+    test_datapack_starts(failed_cases)
     test_map_generator_checkers(failed_cases)
     test_map_generator_runs(failed_cases)
 

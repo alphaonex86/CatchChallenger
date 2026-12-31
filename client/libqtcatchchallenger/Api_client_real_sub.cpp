@@ -676,14 +676,7 @@ const std::vector<std::string> Api_client_real::listDatapackSub(std::string suff
                     .contains(Api_client_real::regex_DATAPACK_FILE_REGEX) &&
                     extensionAllowed.find(fileInfo.suffix().toStdString())!=extensionAllowed.cend())
                 returnFile.push_back(suffix+fileInfo.fileName().toStdString());
-            //is invalid
-            else
-            {
-                qDebug() << (QStringLiteral("listDatapack(): remove invalid file: %1").arg(QString::fromStdString(suffix)+fileInfo.fileName()));
-                QFile file(QString::fromStdString(mDatapackSub)+QString::fromStdString(suffix)+fileInfo.fileName());
-                if(!file.remove())
-                    qDebug() << (QStringLiteral("listDatapack(): unable remove invalid file: %1: %2").arg(QString::fromStdString(suffix)+fileInfo.fileName()).arg(file.errorString()));
-            }
+            //never deleted: in solo this folder may be a git checkout
         }
     }
     std::sort(returnFile.begin(),returnFile.end());

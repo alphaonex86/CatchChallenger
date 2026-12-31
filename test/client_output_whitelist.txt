@@ -96,6 +96,7 @@ AutoArgs: --autosolo playing savegame: <path>
 AutoArgs: --autosolo timeout (<n>s) reached, dumping and exiting
 AutoArgs: --test-dialogoverflow, checking dialog <path>
 AutoArgs: auto-selected pool server <n> "Server official <n>"
+AutoArgs: auto-selected pool server <n> "Test server"
 AutoArgs: server="" host="" port=<n> url="" autologin=false character="" closeWhenOnMap=false closeWhenOnMapAfter=<n> dropSendDataAfterOnMap=false autosolo=true mainDatapackCodeOverride="" takeScreenshotPath=""
 AutoArgs: server="" host="" port=<n> url="" autologin=false character="" closeWhenOnMap=true closeWhenOnMapAfter=<n> dropSendDataAfterOnMap=false autosolo=true mainDatapackCodeOverride="test" takeScreenshotPath=""
 AutoArgs: server="" host="<n>.<n>" port=<n> url="" autologin=true character="TestPlayerLive" closeWhenOnMap=true closeWhenOnMapAfter=<n> dropSendDataAfterOnMap=false autosolo=false mainDatapackCodeOverride="" takeScreenshotPath=""
@@ -109,6 +110,8 @@ AutoSelect character: TestPlayerLive id=<n>
 Base: Datapack is not empty and get nothing from serveur because the local datapack hash match with the remote <hash>
 BaseServer::preload_<n>_sync_the_map() unknown bot step type: wild, object_x: <n>, object_y: <n>, map index: <n>, file: <path>
 BaseWindow::botHaveQuest(), mapId not found: <n>
+BaseWindow::currentMapLoaded(): map: <n> with type: "city"
+BaseWindow::currentMapLoaded(): map: <n> with type: "indoor"
 BaseWindow::protocol_is_good()
 BaseWindow::stopped_in_front_of() mapIndex=<n> x=<n> y=<n>
 BaseWindow::stopped_in_front_of_check_bot() mapIndex=<n> x=<n> y=<n>
@@ -131,6 +134,8 @@ Datapack don't match with server hash, get from mirror
 Datapack is empty, get from mirror into "<path>"
 Datapack is not empty and get nothing from serveur because the local datapack hash match with the remote "<hash>"
 Datapack, base: <path>
+DatapackChecksum::doChecksumBase(<path>
+DatapackChecksum::doChecksumMain(<path>
 DatapackChecksum::doFullSyncChecksum(<path>
 File excluded because don't match the regex (<n>): README.md
 File excluded because don't match the regex (<n>): datapack-change.md
@@ -186,6 +191,8 @@ Missing attribute: child->Name(): monster, file: <path>
 Missing map,x or y, type: teleport on it, file: <path>
 No stack.
 OverMapLogic::currentMapLoaded(): map: <n> with type: ""
+OverMapLogic::currentMapLoaded(): map: <n> with type: "city"
+OverMapLogic::currentMapLoaded(): map: <n> with type: "indoor"
 Path result into <n>ms
 Player: internalPackOutcommingData(): start
 Preload data for server version <n>.<n>
@@ -292,9 +299,7 @@ WARNING Api_client_real::datapackChecksumDoneMain(): local Main datapack file li
 [SQL exec-sync] SELECT * FROM dictionary_reputation
 [SQL exec-sync] UPDATE character SET last_connect=<n> WHERE id=<n>
 [SQL read] SELECT account,pseudo,skin,type,clan,cash,warehouse_cash,clan_leader,time_to_delete,starter,allow_create_clan,item,item_warehouse,recipes,reputations,encyclopedia_monster,encyclopedia_item,achievements,date,lastdaillygift FROM character WHERE id=<n>
-[SQL read] SELECT clan FROM city WHERE city='allar'
-[SQL read] SELECT clan FROM city WHERE city='altering-cave'
-[SQL read] SELECT clan FROM city WHERE city='test'
+[SQL read] SELECT clan FROM city WHERE city='<name>'
 [SQL read] SELECT id FROM account ORDER BY id DESC LIMIT <n>,<n>;
 [SQL read] SELECT id FROM character ORDER BY id DESC LIMIT <n>,<n>;
 [SQL read] SELECT id FROM character WHERE pseudo='Player'

@@ -66,8 +66,9 @@ MAINCODE = "test"
 # search dir) at the build dir top-level — no more nested client/qtopengl/.
 DATAPACK_DST = os.path.join(BUILD_DIR, "datapack", "internal")
 
-# Same path SoloDatabaseInit picks via QStandardPaths::AppLocalDataLocation.
-SAVEGAME_DIR = os.path.expanduser("~/.local/share/CatchChallenger/client/solo")
+# Never the operator's data: their solo savegame is there. Only the data, the font
+# rendering of the reference comes from the config of the HOME.
+CLIENT_DATA = os.path.join(BUILD_DIR, "data")
 
 import test_config as _tc
 OUTPUT_IMAGE = _tc.SCREENSHOT_OUTPUT
@@ -254,11 +255,9 @@ def setup_datapack():
 
 
 def wipe_savegame():
-    if os.path.isdir(SAVEGAME_DIR):
-        shutil.rmtree(SAVEGAME_DIR)
-        log_info(f"removed savegames: {SAVEGAME_DIR}")
-    else:
-        log_info(f"no savegames to remove: {SAVEGAME_DIR}")
+    if os.path.isdir(CLIENT_DATA):
+        shutil.rmtree(CLIENT_DATA)
+    os.makedirs(CLIENT_DATA)
 
 
 def test_compile():
@@ -339,6 +338,7 @@ def test_run():
 
     env = os.environ.copy()
     env["QT_QPA_PLATFORM"] = "offscreen"
+    env["XDG_DATA_HOME"] = CLIENT_DATA
     for k, v in diagnostic.runtime_env(DIAG).items():
         env[k] = v
 

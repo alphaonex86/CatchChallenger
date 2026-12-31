@@ -230,6 +230,7 @@ finalPlayerStepTeleported(): checking %d teleporter(s) on map=%d pos=(%d,%d)
 [TELEPORT] map %d(%d,%d) -> map %d(%d,%d)
 [ENTERMAP] player on map %d at (%d,%d)
 Api_protocol::send_player_move_internal() moved_unit=%d into look at top
+File excluded because don't match the regex (4): %s
 BaseWindow::stopped_in_front_of() mapIndex=%d x=%d y=%d
 BaseWindow::stopped_in_front_of_check_bot() mapIndex=%d x=%d y=%d
 getBot returned nullptr

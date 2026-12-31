@@ -116,9 +116,6 @@ cleanup_helpers.keep_build_dir(CLIENT_GL_BUILD)
 # end-of-all.sh sweep on success take care of disk-space hygiene
 # without forcing every consumer to rebuild from scratch.
 
-SAVEGAME_CPU = os.path.expanduser(_config["paths"]["savegame_cpu"])
-SAVEGAME_GL  = os.path.expanduser(_config["paths"]["savegame_gl"])
-
 SERVER_HOST  = _config["server_host"]
 SERVER_PORT  = str(_config["server_port"])
 
@@ -784,6 +781,12 @@ def run_client(build_dir, bin_name, args, label, timeout=CLIENT_TIMEOUT,
         return False
 
     rc = proc.wait()
+    if rc == 0 and success_marker:
+        #gdb returns 0 whatever the client returned
+        log_fail(label, f"the client ended without \"{success_marker}\"")
+        for line in output_lines[-40:]:
+            print(f"  | {line}")
+        return False
     if rc == 0:
         if base_datapack_requested_twice(output_lines):
             log_fail(label, "base datapack requested twice: cached hash matched, then "
@@ -1020,14 +1023,6 @@ def run_client_benchmark(build_dir, bin_name, args, label, timeout=30,
             print(f"  | {output_lines[idx]}")
             idx += 1
         return None
-
-
-def remove_savegames(path, label):
-    if os.path.isdir(path):
-        shutil.rmtree(path)
-        log_info(f"removed savegames: {path}")
-    else:
-        log_info(f"no savegames to remove: {path}")
 
 
 class _GLChannelSession:
@@ -3266,33 +3261,33 @@ def main():
                                               f"qtopengl ({dp_name} {mc})")
 
             if cpu_ok and dp_cpu:
-                remove_savegames(SAVEGAME_CPU, "qtcpu800x600")
+                solo_env = _isolated_home_env("cc-solo-cpu-")
                 if should_run(f"qtcpu800x600 solo first run ({dp_name} {mc})", failed_cases):
                     run_client(CLIENT_CPU_BUILD, CLIENT_CPU_BIN,
                                ["--autosolo", "--closewhenonmap"],
                                f"qtcpu800x600 solo first run ({dp_name} {mc})",
-                               timeout=CLIENT_SOLO_TIMEOUT,
+                               timeout=CLIENT_SOLO_TIMEOUT, extra_env=solo_env,
                                success_marker="MapVisualiserPlayer::mapDisplayedSlot()")
                 if should_run(f"qtcpu800x600 solo come back ({dp_name} {mc})", failed_cases):
                     run_client(CLIENT_CPU_BUILD, CLIENT_CPU_BIN,
                                ["--autosolo", "--closewhenonmap"],
                                f"qtcpu800x600 solo come back ({dp_name} {mc})",
-                               timeout=CLIENT_SOLO_TIMEOUT,
+                               timeout=CLIENT_SOLO_TIMEOUT, extra_env=solo_env,
                                success_marker="MapVisualiserPlayer::mapDisplayedSlot()")
 
             if gl_ok and dp_gl:
-                remove_savegames(SAVEGAME_GL, "qtopengl")
+                solo_env = _isolated_home_env("cc-solo-gl-")
                 if should_run(f"qtopengl solo first run ({dp_name} {mc})", failed_cases):
                     run_client(CLIENT_GL_BUILD, CLIENT_GL_BIN,
                                ["--autosolo", "--closewhenonmap"],
                                f"qtopengl solo first run ({dp_name} {mc})",
-                               timeout=CLIENT_SOLO_TIMEOUT,
+                               timeout=CLIENT_SOLO_TIMEOUT, extra_env=solo_env,
                                success_marker="MapVisualiserPlayer::mapDisplayedSlot()")
                 if should_run(f"qtopengl solo come back ({dp_name} {mc})", failed_cases):
                     run_client(CLIENT_GL_BUILD, CLIENT_GL_BIN,
                                ["--autosolo", "--closewhenonmap"],
                                f"qtopengl solo come back ({dp_name} {mc})",
-                               timeout=CLIENT_SOLO_TIMEOUT,
+                               timeout=CLIENT_SOLO_TIMEOUT, extra_env=solo_env,
                            success_marker="MapVisualiserPlayer::mapDisplayedSlot()")
 
             # ── Interaction tests (run once, on the first staged combo) ──
@@ -3312,55 +3307,56 @@ def main():
             if not interaction_done and (dp_cpu or dp_gl):
                 interaction_done = True
                 print(f"\n{C_CYAN}--- Client interaction: click-on-sign + dialog wordwrap/scroll ---{C_RESET}\n")
+                solo_env = _isolated_home_env("cc-solo-click-")
                 if cpu_ok and dp_cpu:
                     if should_run("qtcpu800x600 click-on-sign walk+face+open", failed_cases):
                         run_client(CLIENT_CPU_BUILD, CLIENT_CPU_BIN,
                                    ["--autosolo", "--test-clicksign"],
                                    "qtcpu800x600 click-on-sign walk+face+open",
-                                   timeout=CLIENT_SOLO_TIMEOUT,
+                                   timeout=CLIENT_SOLO_TIMEOUT, extra_env=solo_env,
                                    success_marker="[SIGNTEST] PASS")
                     if should_run("qtcpu800x600 click-on-door round-trip teleport", failed_cases):
                         run_client(CLIENT_CPU_BUILD, CLIENT_CPU_BIN,
                                    ["--autosolo", "--test-clickdoor"],
                                    "qtcpu800x600 click-on-door round-trip teleport",
-                                   timeout=CLIENT_SOLO_TIMEOUT,
+                                   timeout=CLIENT_SOLO_TIMEOUT, extra_env=solo_env,
                                    success_marker="[DOORTEST] PASS came back")
                     if should_run("qtcpu800x600 keyboard sign+door round-trip", failed_cases):
                         run_client(CLIENT_CPU_BUILD, CLIENT_CPU_BIN,
                                    ["--autosolo", "--test-keyboard"],
                                    "qtcpu800x600 keyboard sign+door round-trip",
-                                   timeout=CLIENT_SOLO_TIMEOUT,
+                                   timeout=CLIENT_SOLO_TIMEOUT, extra_env=solo_env,
                                    success_marker="[KEYBOARDTEST] PASS came back")
                     if should_run("qtcpu800x600 dialog text wordwrap+scroll no-overflow", failed_cases):
                         run_client(CLIENT_CPU_BUILD, CLIENT_CPU_BIN,
                                    ["--autosolo", "--test-dialogoverflow"],
                                    "qtcpu800x600 dialog text wordwrap+scroll no-overflow",
-                                   timeout=CLIENT_SOLO_TIMEOUT,
+                                   timeout=CLIENT_SOLO_TIMEOUT, extra_env=solo_env,
                                    success_marker="-> PASS")
                 if gl_ok and dp_gl:
                     if should_run("qtopengl click-on-sign walk+face+open", failed_cases):
                         run_client(CLIENT_GL_BUILD, CLIENT_GL_BIN,
                                    ["--autosolo", "--test-clicksign"],
                                    "qtopengl click-on-sign walk+face+open",
-                                   timeout=CLIENT_SOLO_TIMEOUT,
+                                   timeout=CLIENT_SOLO_TIMEOUT, extra_env=solo_env,
                                    success_marker="[SIGNTEST] PASS")
                     if should_run("qtopengl click-on-door round-trip teleport", failed_cases):
                         run_client(CLIENT_GL_BUILD, CLIENT_GL_BIN,
                                    ["--autosolo", "--test-clickdoor"],
                                    "qtopengl click-on-door round-trip teleport",
-                                   timeout=CLIENT_SOLO_TIMEOUT,
+                                   timeout=CLIENT_SOLO_TIMEOUT, extra_env=solo_env,
                                    success_marker="[DOORTEST] PASS came back")
                     if should_run("qtopengl keyboard sign+door round-trip", failed_cases):
                         run_client(CLIENT_GL_BUILD, CLIENT_GL_BIN,
                                    ["--autosolo", "--test-keyboard"],
                                    "qtopengl keyboard sign+door round-trip",
-                                   timeout=CLIENT_SOLO_TIMEOUT,
+                                   timeout=CLIENT_SOLO_TIMEOUT, extra_env=solo_env,
                                    success_marker="[KEYBOARDTEST] PASS came back")
                     if should_run("qtopengl dialog text wordwrap+scroll no-overflow", failed_cases):
                         run_client(CLIENT_GL_BUILD, CLIENT_GL_BIN,
                                    ["--autosolo", "--test-dialogoverflow"],
                                    "qtopengl dialog text wordwrap+scroll no-overflow",
-                                   timeout=CLIENT_SOLO_TIMEOUT,
+                                   timeout=CLIENT_SOLO_TIMEOUT, extra_env=solo_env,
                                    success_marker="-> PASS")
 
             # Channel-driven regression: the test-city Sign at (17,25) must OPEN

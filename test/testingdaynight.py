@@ -64,6 +64,7 @@ LAVA_LIGHT = (-3, 0)  # on the grass
 WATER_LIGHT = (-3, 1)  # touches the one of the lava, keeps its own colour
 LAVA_TILE = 416  # in animations.tsx
 WATER_TILE = 384
+OWNER_FILE = "notes.txt"  # the datapack of a solo game may be a git checkout: nothing is deleted there
 
 CLIENTS = {
     "qtcpu800x600": ("client/qtcpu800x600/qtcpu800x600.pro",
@@ -116,6 +117,8 @@ def make_lit_datapack():
     if os.path.isdir(LIT_DATAPACK):
         shutil.rmtree(LIT_DATAPACK)
     shutil.copytree(datapack_stage.staged_local(DATAPACK), LIT_DATAPACK)
+    with open(os.path.join(LIT_DATAPACK, OWNER_FILE), "w", encoding="utf-8") as f:
+        f.write("not a file of the game")
     path = os.path.join(LIT_DATAPACK, "map", "main", "test", "city.tmx")
     with open(path, encoding="utf-8") as f:
         text = f.read()
@@ -293,6 +296,8 @@ def night_case(client_name, binary):
     code = client.stop()
     if code != 0:
         problems.append(f"exit {code} instead of a clean quit")
+    if not os.path.exists(os.path.join(LIT_DATAPACK, OWNER_FILE)):
+        problems.append(f"the client deleted {OWNER_FILE} of its solo datapack")
     problems += log_check.problems(client.log_path)
     if problems:
         log_fail(f"{client_name} night", "; ".join(problems) + f" ({run_dir})")

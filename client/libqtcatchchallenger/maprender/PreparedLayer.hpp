@@ -4,7 +4,9 @@
 #include <QObject>
 #include <QGraphicsPixmapItem>
 #include <QGraphicsSceneMouseEvent>
+#include <QPainterPath>
 #include <QPointF>
+#include <QSizeF>
 #include <QElapsedTimer>
 
 #include "MapVisualiserThread.hpp"
@@ -15,8 +17,8 @@ class PreparedLayer : public QObject, public QGraphicsPixmapItem
 {
     Q_OBJECT
 public:
-    explicit PreparedLayer(const CATCHCHALLENGER_TYPE_MAPID &mapIndex,QGraphicsItem *parent = 0);
-    explicit PreparedLayer(const CATCHCHALLENGER_TYPE_MAPID &mapIndex,const QPixmap &pixmap, QGraphicsItem *parent = 0);
+    explicit PreparedLayer(const CATCHCHALLENGER_TYPE_MAPID &mapIndex,const QPixmap &pixmap,const QSizeF &mapSize, QGraphicsItem *parent = 0);
+    QPainterPath shape() const override;
     void hoverMoveEvent(QGraphicsSceneHoverEvent * event);
     void hoverEnterEvent(QGraphicsSceneHoverEvent * event);
     void hoverLeaveEvent(QGraphicsSceneHoverEvent * event);
@@ -25,6 +27,7 @@ public:
     void mouseReleaseEvent(QGraphicsSceneMouseEvent * event);
 private:
     CATCHCHALLENGER_TYPE_MAPID mapIndex;
+    QSizeF mapSize;
     QElapsedTimer clickDuration;
 signals:
     void eventOnMap(CatchChallenger::MapEvent event,const CATCHCHALLENGER_TYPE_MAPID &mapIndex,COORD_TYPE x,COORD_TYPE y);

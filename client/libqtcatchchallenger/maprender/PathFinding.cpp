@@ -889,7 +889,7 @@ void PathFinding::internalSearchPath(const CATCHCHALLENGER_TYPE_MAPID &destinati
                                 std::pair<uint8_t,uint8_t> point(newX,newY);
                                 if(newMapObject.pointQueued.find(point)==newMapObject.pointQueued.cend())
                                 {
-                                    simplifiedMapList[local_current_map].pointQueued.insert(point);
+                                    simplifiedMapList[newMap].pointQueued.insert(point);
                                     MapPointToParse newPoint;
                                     newPoint.map=newMap;
                                     newPoint.x=newX;
@@ -922,7 +922,7 @@ void PathFinding::internalSearchPath(const CATCHCHALLENGER_TYPE_MAPID &destinati
                                 std::pair<uint8_t,uint8_t> point(newX,newY);
                                 if(newMapObject.pointQueued.find(point)==newMapObject.pointQueued.cend())
                                 {
-                                    simplifiedMapList[local_current_map].pointQueued.insert(point);
+                                    simplifiedMapList[newMap].pointQueued.insert(point);
                                     MapPointToParse newPoint;
                                     newPoint.map=newMap;
                                     newPoint.x=newX;
@@ -955,7 +955,7 @@ void PathFinding::internalSearchPath(const CATCHCHALLENGER_TYPE_MAPID &destinati
                                 std::pair<uint8_t,uint8_t> point(newX,newY);
                                 if(newMapObject.pointQueued.find(point)==newMapObject.pointQueued.cend())
                                 {
-                                    simplifiedMapList[local_current_map].pointQueued.insert(point);
+                                    simplifiedMapList[newMap].pointQueued.insert(point);
                                     MapPointToParse newPoint;
                                     newPoint.map=newMap;
                                     newPoint.x=newX;
@@ -988,7 +988,7 @@ void PathFinding::internalSearchPath(const CATCHCHALLENGER_TYPE_MAPID &destinati
                                 std::pair<uint8_t,uint8_t> point(newX,newY);
                                 if(newMapObject.pointQueued.find(point)==newMapObject.pointQueued.cend())
                                 {
-                                    simplifiedMapList[local_current_map].pointQueued.insert(point);
+                                    simplifiedMapList[newMap].pointQueued.insert(point);
                                     MapPointToParse newPoint;
                                     newPoint.map=newMap;
                                     newPoint.x=newX;

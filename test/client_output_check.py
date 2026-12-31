@@ -54,6 +54,8 @@ NORMALISERS = [
     #and "wanstrees/road-<n>.tmx" as its own pattern per map would have added ~600
     #lines of pure noise to the list
     (re.compile(r"[\w.-]*(/[^\s\"']+)+"), "<path>"),
+    #each world has its own towns
+    (re.compile(r"(?<=WHERE city=')[^']+"), "<name>"),
     #no word boundary: "31ms", "v2", "id=7" all carry a value that varies per run
     (re.compile(r"[0-9]+(\.[0-9]+)?"), "<n>"),
     (re.compile(r"[ \t]+"), " "),

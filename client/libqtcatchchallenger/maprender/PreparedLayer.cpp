@@ -2,18 +2,10 @@
 #include <QDebug>
 #include <qmath.h>
 
-PreparedLayer::PreparedLayer(const CATCHCHALLENGER_TYPE_MAPID &mapIndex,QGraphicsItem *parent) :
-    QGraphicsPixmapItem(parent),
-    mapIndex(mapIndex)
-{
-    setAcceptHoverEvents(true);
-    //see below: clicks must land on transparent map pixels too
-    setShapeMode(QGraphicsPixmapItem::BoundingRectShape);
-}
-
-PreparedLayer::PreparedLayer(const CATCHCHALLENGER_TYPE_MAPID &mapIndex,const QPixmap &pixmap, QGraphicsItem *parent) :
+PreparedLayer::PreparedLayer(const CATCHCHALLENGER_TYPE_MAPID &mapIndex,const QPixmap &pixmap,const QSizeF &mapSize, QGraphicsItem *parent) :
     QGraphicsPixmapItem(pixmap,parent),
-    mapIndex(mapIndex)
+    mapIndex(mapIndex),
+    mapSize(mapSize)
 {
     //The default MaskShape hit-tests against the pixmap's alpha mask, so a
     //click on a TRANSPARENT map pixel (a tile empty on every layer — e.g. the
@@ -22,6 +14,14 @@ PreparedLayer::PreparedLayer(const CATCHCHALLENGER_TYPE_MAPID &mapIndex,const QP
     //Hit-test against the full layer rect instead: the tile maths in
     //mouseReleaseEvent() resolves the clicked tile the same way either way.
     setShapeMode(QGraphicsPixmapItem::BoundingRectShape);
+}
+
+//the pixmap is larger than the map (margin for the big tiles), without this it takes the clicks of the map beside
+QPainterPath PreparedLayer::shape() const
+{
+    QPainterPath path;
+    path.addRect(QRectF(QPointF(0,0),mapSize));
+    return path;
 }
 
 void PreparedLayer::hoverMoveEvent(QGraphicsSceneHoverEvent * event)

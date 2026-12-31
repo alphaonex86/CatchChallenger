@@ -355,6 +355,12 @@ FAIL line: `<failed>/<total> pixels diff > 10% (<pct>%) [hint]; first fail @ (x,
 * **`10-40%`** → ambiguous. Camera scrolled by one tile, different sprite frame, partial UI clip. Read the diff mask AND check savegame state.
 * **`>40%`** → almost always **wrong datapack or wrong `--main-datapack-code`**. Verify launch flags match those used to capture reference PNG before chasing source regressions.
 
+## Commit guard
+
+`commit_guard.py` (hook `githooks/pre-commit`, enabled per clone with `git config core.hooksPath <this repo>/test/githooks`, also for the datapack): refuses a commit while a quick test of what it touches fails. A generator change also remakes the world into `paths.generated_datapack`, only once its checks pass. `build_datapacks.py` keeps the datapack COPY of the Qt Creator build fresh, `datapack_start.py` checks that every start point can be left.
+
+**Never run a client on a source datapack nor on the operator's data dir** (`_isolated_home_env`): a staged copy, an own XDG_DATA_HOME.
+
 ## Port probing — local only when server is local
 
 * `cmd_helpers.assert_port_or_fail_with_remotes(...)` ssh's into exec_node and runs `bash /dev/tcp/<test-box>/<port>` — ALWAYS fails when server on test box (blocked direction). Use remote probe ONLY when target IS the exec_node (testingremote.py exec phase).

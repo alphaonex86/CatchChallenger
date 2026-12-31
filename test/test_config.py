@@ -17,6 +17,10 @@ Required `paths.*` keys:
                      nodes; lives outside the repo so personal SSH hosts
                      and rootfs paths don't leak into git history.
 
+Optional:
+  generated_datapack datapack whose map/main/generated/ follows the map
+                     generator (update-generated.py, run by commit_guard.py).
+
 Derived constants exported here:
   TMPFS_ROOT         <paths.tmpfs_root>
   TMPFS_BUILD_ROOT   <tmpfs_root>/cc-build

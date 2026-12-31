@@ -67,6 +67,7 @@ void MapItem::addMap(const CATCHCHALLENGER_TYPE_MAPID &mapIndex,Tiled::Map *map,
     QStringList mapNameList;
     // Create a child item for each layer
     const int &loopSize=layers.size();
+    const QSizeF mapSize(map->width()*map->tileWidth(),map->height()*map->tileHeight());
     int width=0;
     int height=0;
     for(int i = 0; i < loopSize; ++i)
@@ -116,7 +117,7 @@ void MapItem::addMap(const CATCHCHALLENGER_TYPE_MAPID &mapIndex,Tiled::Map *map,
                     temp->setPixmap(tempPixmap);
                     temp->show();
                     #endif
-                    graphicsItem=new PreparedLayer(mapIndex,tempPixmap,this);
+                    graphicsItem=new PreparedLayer(mapIndex,tempPixmap,mapSize,this);
                     if(!connect(static_cast<PreparedLayer *>(graphicsItem),&PreparedLayer::eventOnMap,this,&MapItem::eventOnMap))
                         abort();
                     graphicsItem->setZValue(index-1);
@@ -149,7 +150,7 @@ void MapItem::addMap(const CATCHCHALLENGER_TYPE_MAPID &mapIndex,Tiled::Map *map,
             temp->setPixmap(tempPixmap);
             temp->show();
             #endif
-            graphicsItem=new PreparedLayer(mapIndex,tempPixmap,this);
+            graphicsItem=new PreparedLayer(mapIndex,tempPixmap,mapSize,this);
             if(!connect(static_cast<PreparedLayer *>(graphicsItem),&PreparedLayer::eventOnMap,this,&MapItem::eventOnMap))
                 abort();
             graphicsItem->setZValue(index);
