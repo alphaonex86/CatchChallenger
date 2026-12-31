@@ -226,6 +226,7 @@ public:
         std::string folder;//"sea-city/1/", under template/
         std::string exterior;//"building-house": the exterior tmx base name
         MapBrush::MapTemplate mapTemplate;
+        std::string facade;//the tiles of the exterior: several variants may look the same
         //door wiring, template-local tiles. doorX/doorY is the doorstep CELL the
         //player stands on (the engine door tile is the collision one above it),
         //spawnX/spawnY where they land inside floor-0.
@@ -398,6 +399,9 @@ public:
     static void shapeMountainRoad(const Tiled::Map &worldMap,const SettingsAll::SettingsExtra &setting,
                                   const unsigned int &chunkX,const unsigned int &chunkY);
     //only what a full side x side square covers stays solid, outside the map counts as solid
+    //one of the houses whose facade this town shows the least
+    static const BuildingVariant &leastSeenHouse(const BuildingGroup &group,std::map<std::string,unsigned int> &facadeUse,
+                                                 const char * const reason);
     static void keepThickBlocks(std::vector<unsigned char> &solid,const int width,const int height,const int side);
     static bool monsterFitsLevel(const uint16_t &monsterId,const uint8_t &level,const SettingsAll::SettingsExtra &setting);
     static std::string encounterXml(const std::string &tag,const std::vector<RoadMonster> &monsters,

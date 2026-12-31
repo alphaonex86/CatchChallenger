@@ -397,6 +397,31 @@ LoadMapAll::BuildingGroup *LoadMapAll::buildingGroup(const std::string &name)
     return &group->second;
 }
 
+//what the player sees of a building, to tell apart two variants drawn the same
+static std::string facadeOf(const Tiled::Map &map)
+{
+    std::string facade=std::to_string(map.width());
+    int layerIndex=0;
+    while(layerIndex<map.layerCount())
+    {
+        if(map.layerAt(layerIndex)->isTileLayer())
+        {
+            const Tiled::TileLayer * const layer=static_cast<const Tiled::TileLayer *>(map.layerAt(layerIndex));
+            int index=0;
+            while(index<layer->width()*layer->height())
+            {
+                const Tiled::Tile * const tile=layer->cellAt(index%layer->width(),index/layer->width()).tile();
+                facade+=",";
+                if(tile!=NULL)
+                    facade+=tile->tileset()->name().toStdString()+"/"+std::to_string(tile->id());
+                index++;
+            }
+        }
+        layerIndex++;
+    }
+    return facade;
+}
+
 //load one variant folder: the exterior tmx (the only tmx that is not a floor)
 //and, through loadMapTemplate(), its interior chain
 static bool loadBuildingVariant(const QString &groupName,const QString &variantName,
@@ -432,6 +457,7 @@ static bool loadBuildingVariant(const QString &groupName,const QString &variantN
     variant.exterior=exterior.toStdString();
     LoadMapAll::loadMapTemplate(relative.toUtf8().constData(),variant.mapTemplate,exterior,
                                 mapWidth,mapHeight,worldMap);
+    variant.facade=facadeOf(*variant.mapTemplate.tiledMap);
     LoadMapAll::wireBuildingDoors(variant);
     return true;
 }

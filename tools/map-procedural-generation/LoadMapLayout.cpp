@@ -369,6 +369,10 @@ unsigned int LoadMapAll::addRoadLedges(Tiled::Map &worldMap,const unsigned int &
                 }
                 else
                     side++;
+                //never through a block of tall grass, along its edge is fine
+                if(roadCode(chunk,cell*(int)cellScale,y)==roadCodeGrass
+                        && roadCode(chunk,cell*(int)cellScale,y+(int)cellScale)==roadCodeGrass)
+                    straight=false;
                 cell++;
             }
             if(cell==left)
@@ -626,7 +630,8 @@ void LoadMapAll::shapeMountainRoad(const Tiled::Map &worldMap,const SettingsAll:
     {
         if(onMountain.at(cell)!=0 && joined.at(cell)==0)
             map[cell]=0;
-        solid[cell]=(map[cell]==0)?1:0;
+        //the ridge at the edge of the mountain is not part of a block: what stands thin beside it goes
+        solid[cell]=(map[cell]==0 && onMountain.at(cell)!=0)?1:0;
         cell++;
     }
     keepThickBlocks(solid,cellWidth,cellHeight,rockSide);

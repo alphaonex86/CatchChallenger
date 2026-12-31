@@ -99,6 +99,27 @@ bool mapGeneratorSelfTest()
     LoadMapAll::keepThickBlocks(rock,12,12,3);
     ok&=expect(rock.at(0)==1,"the rock goes on outside of the map");
 
+    //five houses, three facades: a town shows the three before one comes back
+    LoadMapAll::BuildingGroup houses;
+    const char * const facades[5]={"a","a","a","b","c"};
+    houses.variants.resize(5);
+    unsigned int house=0;
+    while(house<5)
+    {
+        houses.variants[house].facade=facades[house];
+        house++;
+    }
+    std::map<std::string,unsigned int> facadeUse;
+    house=0;
+    while(house<6)
+    {
+        LoadMapAll::leastSeenHouse(houses,facadeUse,"selftest-house");
+        house++;
+        if(house==3)
+            ok&=expect(facadeUse["a"]==1 && facadeUse["b"]==1 && facadeUse["c"]==1,"three houses, three facades");
+    }
+    ok&=expect(facadeUse["a"]==2 && facadeUse["b"]==2 && facadeUse["c"]==2,"the facades come back in turn");
+
     LoadMapAll::cities=savedCities;
     LoadMapAll::mapPathDirection=savedLinks;
     if(ok)

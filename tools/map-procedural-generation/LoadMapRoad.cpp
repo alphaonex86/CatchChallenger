@@ -1840,6 +1840,30 @@ LoadMap::Terrain* searchWater(){
     return NULL;
 }
 
+const LoadMapAll::BuildingVariant &LoadMapAll::leastSeenHouse(const BuildingGroup &group,
+                                                              std::map<std::string,unsigned int> &facadeUse,
+                                                              const char * const reason)
+{
+    std::vector<unsigned int> candidates;
+    unsigned int least=0;
+    unsigned int index=0;
+    while(index<group.variants.size())
+    {
+        const unsigned int used=facadeUse[group.variants.at(index).facade];
+        if(candidates.empty() || used<least)
+        {
+            candidates.clear();
+            least=used;
+        }
+        if(used==least)
+            candidates.push_back(index);
+        index++;
+    }
+    const LoadMapAll::BuildingVariant &variant=group.variants.at(candidates.at(customRand(reason)%candidates.size()));
+    facadeUse[variant.facade]++;
+    return variant;
+}
+
 void LoadMapAll::generateRoadContent(Tiled::Map &worldMap, const SettingsAll::SettingsExtra &setting){
     const unsigned int mapWidth=worldMap.width()/setting.mapXCount;
     const unsigned int mapHeight=worldMap.height()/setting.mapYCount;
@@ -2744,7 +2768,7 @@ void LoadMapAll::generateRoadContent(Tiled::Map &worldMap, const SettingsAll::Se
                     const int building=(int)citySizeSetting.minBuilding+customRand("city-house-count")%3;
 
                     //the filler houses come from the style folder of the city,
-                    //without repeating the same variant twice in a row
+                    //every facade of it is seen before one comes back
                     BuildingGroup *styleGroup=NULL;
                     if(city!=NULL && !city->style.empty())
                         styleGroup=buildingGroup(city->style);
@@ -2756,14 +2780,10 @@ void LoadMapAll::generateRoadContent(Tiled::Map &worldMap, const SettingsAll::Se
                         abort();
                     }
                     int houseNumber=1;
+                    std::map<std::string,unsigned int> facadeUse;
                     {
-                        int lastVariant=-1;
                         for(int i=0; i<building; i++){
-                            int variantIndex=customRand("house-variant")%styleGroup->variants.size();
-                            if(variantIndex==lastVariant && styleGroup->variants.size()>1)
-                                variantIndex=(variantIndex+1)%styleGroup->variants.size();
-                            lastVariant=variantIndex;
-                            const BuildingVariant &variant=styleGroup->variants.at(variantIndex);
+                            const BuildingVariant &variant=leastSeenHouse(*styleGroup,facadeUse,"house-variant");
                             templates.push_back(variant.mapTemplate);
                             templateKind.push_back(BotKind_text);
                             templateBaseName.push_back("house-"+std::to_string(houseNumber));
@@ -2992,8 +3012,7 @@ void LoadMapAll::generateRoadContent(Tiled::Map &worldMap, const SettingsAll::Se
                             bool lotsLeft=true;
                             while(extraHouses>0 && lotsLeft)
                             {
-                                const BuildingVariant &extraVariant=
-                                    styleGroup->variants.at(customRand("extra-house-variant")%styleGroup->variants.size());
+                                const BuildingVariant &extraVariant=leastSeenHouse(*styleGroup,facadeUse,"extra-house-variant");
                                 MapBrush::MapTemplate extraTemplate=extraVariant.mapTemplate;
                                 lotsLeft=placeOnAvenueLot(lots,extraTemplate,BotKind_text,
                                                           "house-"+std::to_string(houseNumber),

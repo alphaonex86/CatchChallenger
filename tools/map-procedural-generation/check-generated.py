@@ -278,6 +278,12 @@ def check_ledges(path, layers, width, height, shortest, problems):
     """a ledge is one-way: whoever jumps it must still find a way off the map"""
     ledges = ledge_cells(layers, width)
     if ledges:
+        grass = {(index % width, index // width) for grid in layers.get("Grass", [])
+                 for index, gid in enumerate(grid) if gid}
+        cut = [(x, y) for x, y in sorted(ledges)
+               if ledges[(x, y)][1] != 0 and (x, y - 1) in grass and (x, y + 1) in grass]
+        if cut:
+            problems.append((path, "a ledge cuts a block of tall grass, first %d,%d" % cut[0]))
         stubs = ledge_stubs(ledges, shortest)
         if stubs:
             problems.append((path, "%d ledge(s) too short, first %d,%d is %d tile(s)"
