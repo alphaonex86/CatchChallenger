@@ -28,6 +28,8 @@
 #include <vector>
 #include <unistd.h>
 
+#define DATAPACK_CACHE_VERSION 4//4: the colours over 0x7F were read negative
+
 QtDatapackClientLoader *QtDatapackClientLoader::datapackLoader=nullptr;
 
 QtDatapackClientLoader::QtDatapackClientLoader()
@@ -157,7 +159,7 @@ void QtDatapackClientLoader::parseDatapack(const std::string &datapackPath)
                     #endif
                     uint8_t cacheversion=0;
                     serialBuffer >> cacheversion;//to discard buggy cache later
-                    if(cacheversion!=3)
+                    if(cacheversion!=DATAPACK_CACHE_VERSION)
                     {
                         ::unlink(cachepath.c_str());
                     }
@@ -218,7 +220,7 @@ void QtDatapackClientLoader::parseDatapack(const std::string &datapackPath)
                 if(out_file.good() && out_file.is_open())
                 {
                     //3: shared level_to_xp curves, datapack maps unordered on every non-LOWRAM build
-                    uint8_t cacheversion=3;//to discard buggy cache later
+                    uint8_t cacheversion=DATAPACK_CACHE_VERSION;//to discard buggy cache later
                     hps::to_stream(cacheversion, out_file);
                     hps::to_stream(CatchChallenger::CommonDatapack::commonDatapack, out_file);
                     hps::to_stream(visualCategories, out_file);

@@ -101,6 +101,9 @@ void CCMap::paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWi
     x=(widget->width()/2/scale-(p->x()*16+p->width()/2));
     y=(widget->height()/2/scale-((p->y()-1)*16+p->height()/2));
     paintChildItems(mapController.mapItem->childItems(),x,y,painter,option,widget);
+    painter->translate(x,y);
+    mapController.paintNightFilter(painter,QRectF(-x,-y,widget->width()/scale,widget->height()/scale));
+    painter->translate(-x,-y);
 }
 
 void CCMap::mousePressEventXY(const QPointF &p, bool &pressValidated,bool &/*callParentClass*/)

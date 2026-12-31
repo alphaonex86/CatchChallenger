@@ -476,7 +476,9 @@ QMap_client *MapVisualiserThread::loadOtherMap(const CATCHCHALLENGER_TYPE_MAPID 
         delete tempMapObject;
         return NULL;
     }
-    loadOtherMapMetaData(tempMapObject);
+    if(loadOtherMapMetaData(mapIndex,tempMapObject))
+        if(!tempMapObject->visualType.empty() && QtDatapackClientLoader::datapackLoader->has_visualCategory(tempMapObject->visualType))
+            loadLitDoors(mapIndex,tempMapObject);
 
     return tempMapObject;
 }
@@ -730,37 +732,55 @@ bool MapVisualiserThread::loadOtherMapClientPart(QMap_client *parsedMap)
 
 #endif //disabled loadOtherMapClientPart
 
-bool MapVisualiserThread::loadOtherMapMetaData(QMap_client *parsedMap)
+//the .xml next to the .tmx, false when it can't be read
+bool MapVisualiserThread::openMapXml(const CATCHCHALLENGER_TYPE_MAPID &mapIndex,tinyxml2::XMLDocument &domDocument)
 {
-    (void)parsedMap;
-    //metadata now loaded via DatapackClientLoader
+    const std::string &fileName=QtDatapackClientLoader::datapackLoader->getDatapackPath()+
+        QtDatapackClientLoader::datapackLoader->getMainDatapackPath()+
+        QtDatapackClientLoader::datapackLoader->get_maps().at(mapIndex)+".xml";
+    if(domDocument.LoadFile(fileName.c_str())!=tinyxml2::XML_SUCCESS)
+    {
+        std::cerr << fileName+", "+tinyxml2errordoc(&domDocument) << std::endl;
+        return false;
+    }
+    const tinyxml2::XMLElement *root=domDocument.RootElement();
+    if(root==NULL || root->Name()==NULL || strcmp(root->Name(),"map")!=0)
+    {
+        std::cerr << fileName << ", \"map\" root balise not found for the xml file" << std::endl;
+        return false;
+    }
     return true;
 }
-#if 0 //disabled: logicalMap no longer in QMap_client
-    tinyxml2::XMLDocument *domDocument;
-    //open and quick check the file
-    std::string fileName;
-    stringreplaceAll(fileName,".tmx",".xml");
-    if(CatchChallenger::CommonDatapack::commonDatapack.has_xmlLoadedFile(fileName))
-        domDocument=&CatchChallenger::CommonDatapack::commonDatapack.get_xmlLoadedFile_rw(fileName);
-    else
+
+//the doors behind which it is never dark: they are lit when the map is
+void MapVisualiserThread::loadLitDoors(const CATCHCHALLENGER_TYPE_MAPID &mapIndex,QMap_client *parsedMap)
+{
+    const std::vector<CatchChallenger::Teleporter> &teleporters=QtDatapackClientLoader::datapackLoader->getMap(mapIndex).teleporters;
+    unsigned int index=0;
+    while(index<teleporters.size())
     {
-        domDocument=&CatchChallenger::CommonDatapack::commonDatapack.get_xmlLoadedFile_rw(fileName);
-        const tinyxml2::XMLError loadOkay = domDocument->LoadFile(fileName.c_str());
-        if(loadOkay!=0)
+        const CatchChallenger::Teleporter &teleporter=teleporters.at(index);
+        if(teleporter.mapIndex<QtDatapackClientLoader::datapackLoader->get_maps().size())
         {
-            std::cerr << fileName+", "+tinyxml2errordoc(domDocument) << std::endl;
-            return false;
+            tinyxml2::XMLDocument domDocument;
+            if(openMapXml(teleporter.mapIndex,domDocument))
+            {
+                const char * const type=domDocument.RootElement()->Attribute("type");
+                if(type==NULL || !QtDatapackClientLoader::datapackLoader->has_visualCategory(type) ||
+                        QtDatapackClientLoader::datapackLoader->get_visualCategory(type).alwaysClear())
+                    parsedMap->litDoors.push_back(std::pair<COORD_TYPE,COORD_TYPE>(teleporter.source_x,teleporter.source_y));
+            }
         }
+        index++;
     }
-    const tinyxml2::XMLElement *root = domDocument->RootElement();
-    if(root==NULL)
+}
+
+bool MapVisualiserThread::loadOtherMapMetaData(const CATCHCHALLENGER_TYPE_MAPID &mapIndex,QMap_client *parsedMap)
+{
+    tinyxml2::XMLDocument domDocument;
+    if(!openMapXml(mapIndex,domDocument))
         return false;
-    if(root->Name()!=MapVisualiserThread::text_map)
-    {
-        qDebug() << QString::fromStdString(fileName) << QStringLiteral(", MapVisualiserThread::loadOtherMapMetaData(): \"map\" root balise not found for the xml file");
-        return false;
-    }
+    const tinyxml2::XMLElement *root = domDocument.RootElement();
     if(root->Attribute("type")!=NULL)
         parsedMap->visualType=root->Attribute("type");
     if(root->Attribute("zone")!=NULL)
@@ -799,7 +819,6 @@ bool MapVisualiserThread::loadOtherMapMetaData(QMap_client *parsedMap)
     return true;
 }
 
-#endif //disabled loadOtherMapMetaData
 
 void MapVisualiserThread::loadBotFile()
 {

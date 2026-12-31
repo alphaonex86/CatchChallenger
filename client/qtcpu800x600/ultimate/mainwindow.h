@@ -60,6 +60,7 @@ public:
 protected:
     void changeEvent(QEvent *e);
 private slots:
+    void doRemoteScreenshot(const QString &path);
     void on_lineEditLogin_returnPressed();
     void on_lineEditPass_returnPressed();
     void on_pushButtonTryLogin_clicked();

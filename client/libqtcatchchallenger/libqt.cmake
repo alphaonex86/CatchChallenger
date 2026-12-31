@@ -87,6 +87,7 @@ if(NOT TARGET catchchallenger_qt_lib)
         ${_libqtcc_dir}/maprender/MonsterSheet.cpp
         ${_libqtcc_dir}/maprender/MapVisualiserPlayer.cpp
         ${_libqtcc_dir}/maprender/MapVisualiserThread.cpp
+        ${_libqtcc_dir}/maprender/NightFilter.cpp
         ${_libqtcc_dir}/maprender/ObjectGroupItem.cpp
         ${_libqtcc_dir}/maprender/PathFinding.cpp
         ${_libqtcc_dir}/maprender/PreparedLayer.cpp

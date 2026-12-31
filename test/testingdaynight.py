@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""testingdaynight.py — the night seen by the player, in both clients.
+
+Solo game, "/setevent day night" then "day" typed in the chat, screenshots through
+the automation channel. The night has to darken the map to blue, the doors of the
+houses have to stay lit, the day has to come back as it was. The spots are those of
+the city of the "test" maincode: the player starts at 15,26."""
+import sys
+sys.dont_write_bytecode = True
+
+import faulthandler
+import json
+import os
+import shutil
+import signal
+import subprocess
+import time
+
+import wall_cap
+wall_cap.arm()
+import build_paths
+import cleanup_helpers
+import cmake_helpers
+import datapack_stage
+import diagnostic
+import failed_cases as _fc
+import log_check
+import phase_timer
+import process_helpers
+import solo_client
+from cmd_helpers import clamp_local
+from PIL import Image, ImageStat
+
+build_paths.ensure_root()
+
+DIAG = diagnostic.parse_diag_args()
+SUFFIX = diagnostic.build_dir_suffix(DIAG)
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+NPROC = str(os.cpu_count() or 1)
+SCRIPT_NAME = os.path.basename(__file__)
+
+faulthandler.enable()
+faulthandler.dump_traceback_later(wall_cap.cap_for(SCRIPT_NAME) + 10, exit=False)
+faulthandler.register(signal.SIGUSR1)
+
+with open(os.path.join(os.path.expanduser("~"), ".config", "catchchallenger-testing",
+                       "config.json"), encoding="utf-8") as _f:
+    DATAPACK = json.load(_f)["paths"]["datapacks"][0]
+
+ON_MAP_TIMEOUT = 90
+FADE_TIMEOUT = 40  # the clients fade in 15s
+COMPILE_TIMEOUT = 900
+NICE_PREFIX = ["nice", "-n", "19", "ionice", "-c", "3"]
+# tile offset from the player (x, y)
+LIT_DOOR = (0, -1)
+FAR_FROM_DOORS = (3, 2)
+
+CLIENTS = {
+    "qtcpu800x600": ("client/qtcpu800x600/qtcpu800x600.pro",
+                     "CATCHCHALLENGER_BUILD_QTCPU800X600_SINGLEPLAYER"),
+    "qtopengl": ("client/catchchallenger.pro",
+                 "CATCHCHALLENGER_BUILD_QTOPENGL_SINGLEPLAYER"),
+}
+RUN_ROOT = build_paths.build_path("client/build/run-daynight" + SUFFIX)
+
+C_GREEN = "\033[92m"; C_RED = "\033[91m"; C_CYAN = "\033[96m"; C_RESET = "\033[0m"
+results = []
+
+
+def log_info(msg):
+    print(f"{phase_timer.t()} {C_CYAN}[INFO]{C_RESET} {msg}", flush=True)
+
+
+def _log_result(name, ok, detail):
+    results.append((name, ok, detail))
+    tag = f"{C_GREEN}[PASS]" if ok else f"{C_RED}[FAIL]"
+    print(f"{phase_timer.t()} {tag}{C_RESET} {name}  {detail}", flush=True)
+    phase_timer.record_event("pass" if ok else "fail", name, ok=ok, dt=0, detail=detail)
+
+
+def log_pass(name, detail=""):
+    _log_result(name, True, detail)
+
+
+def log_fail(name, detail=""):
+    _log_result(name, False, detail)
+
+
+def ensure_dir(path):
+    os.makedirs(path, exist_ok=True)
+
+
+def run_cmd(args, cwd, timeout=COMPILE_TIMEOUT, env=None):
+    diagnostic.record_cmd(NICE_PREFIX + list(args), cwd)
+    try:
+        p = subprocess.run(NICE_PREFIX + list(args), cwd=cwd, timeout=clamp_local(timeout),
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, check=False)
+        return p.returncode, p.stdout.decode(errors="replace")
+    except subprocess.TimeoutExpired:
+        return -1, f"TIMEOUT after {timeout}s"
+
+
+def build(client_name):
+    """Path of the client, None if it does not compile."""
+    pro, define = CLIENTS[client_name]
+    path = build_paths.build_path(f"client/build/testing-daynight-{client_name}{SUFFIX}")
+    cleanup_helpers.register_build_dir(path)
+    ok = cmake_helpers.build_project(
+        os.path.join(ROOT, pro), path, client_name, root=ROOT, nproc=NPROC,
+        log_info=log_info, log_pass=log_pass, log_fail=log_fail, ensure_dir=ensure_dir,
+        run_cmd=run_cmd, diag=DIAG, diag_module=diagnostic, extra_defines=[define, "CATCHCHALLENGER_NOAUDIO"])
+    if not ok:
+        return None
+    link = os.path.join(path, "datapack", "internal")
+    if not os.path.islink(link):
+        os.makedirs(os.path.dirname(link), exist_ok=True)
+        os.symlink(datapack_stage.staged_local(DATAPACK), link)
+    return os.path.join(path, "catchchallenger")
+
+
+class Shot:
+    """Mean colour of the tiles around the player, who is in the middle of the map view."""
+    def __init__(self, path):
+        self.image = Image.open(path).convert("RGB")
+        # MapControllerMP::scaleFactor() with the zoom 4 of the datapack
+        self.tile = 16 * ((min(self.image.size) * 4 + 511) // 512)
+
+    def spot(self, offset):
+        x = self.image.width / 2 + (offset[0] - 0.5) * self.tile
+        y = self.image.height / 2 + (offset[1] - 0.5) * self.tile
+        box = (int(x), int(y), int(x + self.tile), int(y + self.tile))
+        return ImageStat.Stat(self.image.crop(box)).mean
+
+
+def take_shot(client, name):
+    path = os.path.join(client.run_dir, name + ".png")
+    if not client.command("SCREENSHOT " + path, "OK SCREENSHOT"):
+        return None
+    return Shot(path)
+
+
+def difference(first, second):
+    return max(abs(a - b) for a, b in zip(first, second))
+
+
+def wait_settled(client, name):
+    """The shot once two in a row, 1s apart, show the same ground, None on error."""
+    previous = None
+    deadline = time.monotonic() + diagnostic.scale_timeout(DIAG, FADE_TIMEOUT)
+    while time.monotonic() < deadline:
+        shot = take_shot(client, name)
+        if shot is None:
+            return None
+        ground = shot.spot(FAR_FROM_DOORS)
+        if previous is not None and difference(ground, previous) < 0.01:
+            return shot
+        previous = ground
+        time.sleep(1)
+    return None
+
+
+def set_event(client, value):
+    client.send_chat("/setevent day " + value)
+    time.sleep(2)  # the fade has to be started before looking for its end
+    return wait_settled(client, value)
+
+
+def look_at_the_night(client, problems):
+    day = set_event(client, "day")
+    night = set_event(client, "night")
+    back = set_event(client, "day")
+    if day is None or night is None or back is None:
+        problems.append("no settled screenshot")
+        return ""
+    ground_day, ground_night = day.spot(FAR_FROM_DOORS), night.spot(FAR_FROM_DOORS)
+    door_day, door_night = day.spot(LIT_DOOR), night.spot(LIT_DOOR)
+    if ground_night[0] > ground_day[0] * 0.9 or ground_night[1] > ground_day[1] * 0.9:
+        problems.append(f"the night is not darker: {ground_day} -> {ground_night}")
+    if ground_night[2] / max(ground_night[1], 1) <= ground_day[2] / max(ground_day[1], 1):
+        problems.append(f"the night is not bluer: {ground_day} -> {ground_night}")
+    if door_night[0] < door_day[0] * 0.95:
+        problems.append(f"the door is not lit: {door_day} -> {door_night}")
+    if difference(back.spot(FAR_FROM_DOORS), ground_day) > 1:
+        problems.append(f"the day did not come back: {ground_day} -> {back.spot(FAR_FROM_DOORS)}")
+    return (f"ground {[round(c) for c in ground_day]} -> {[round(c) for c in ground_night]}, "
+            f"door {[round(c) for c in door_day]} -> {[round(c) for c in door_night]}")
+
+
+def night_case(client_name, binary):
+    run_dir = os.path.join(RUN_ROOT, client_name)
+    if os.path.isdir(run_dir):
+        shutil.rmtree(run_dir)
+    os.makedirs(run_dir)
+    client = solo_client.SoloClient(binary, run_dir, wrapper=diagnostic.runtime_wrapper(DIAG),
+                                    env=diagnostic.runtime_env(DIAG))
+    diagnostic.record_cmd(client.args, run_dir)
+    problems = []
+    detail = ""
+    error = client.start(clamp_local(diagnostic.scale_timeout(DIAG, ON_MAP_TIMEOUT)))
+    if error:
+        problems.append(error)
+    else:
+        detail = look_at_the_night(client, problems)
+    code = client.stop()
+    if code != 0:
+        problems.append(f"exit {code} instead of a clean quit")
+    problems += log_check.problems(client.log_path)
+    if problems:
+        log_fail(f"{client_name} night", "; ".join(problems) + f" ({run_dir})")
+    else:
+        log_pass(f"{client_name} night", detail)
+
+
+def main():
+    failed_cases = _fc.load_names(SCRIPT_NAME)
+    if failed_cases is not None and not failed_cases:
+        log_info("all previously passed, skipping (delete test/failed.json for full re-run)")
+        return
+    for client_name in CLIENTS:
+        binary = build(client_name)
+        if binary is not None:
+            night_case(client_name, binary)
+    failed = [(name, _fc.make_detail(detail)) for name, ok, detail in results if not ok]
+    _fc.save(SCRIPT_NAME, failed)
+    print(f"\n  {len(results) - len(failed)} passed, {len(failed)} failed")
+    # 2 builds, 2 nights: a missing one is a failure, not a silence
+    if failed or len(results) != 2 * len(CLIENTS):
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

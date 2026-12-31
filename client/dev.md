@@ -55,6 +55,7 @@ Commands (one per line; replies are one line each unless noted):
 * `GETDIALOG` → `DIALOG <text>` — the open dialog/sign text, empty when none. Read-only observation (used to assert a sign actually opened).
 * `GETINVENTORY` → `INVENTORY <itemId>:<qty> ...`.
 * `SENDCHAT <local|all|clan|pm|system|system_important> <text...>` / `GETCHAT`.
+* `SCREENSHOT <path>` → `OK SCREENSHOT <path> <w>x<h>`: the window as the player sees it.
 * `GETFPS` → `FPS <n>` (frames drawn in the last second). `OPENTOLAN` → `OK OPENTOLAN` (solo only).
 * Solo bots: `SENDCHAT local /addbots <n>` adds n bots, `SENDCHAT local /addbots` answers with their counters in `GETCHAT` (see "Solo bots").
 * Trade: `TRADEREQUEST <pseudo>` / `TRADEACCEPT` / `TRADEREFUSE` / `TRADEADDCASH <n>` / `TRADEADDITEM <id> <qty>` / `TRADEADDMONSTER <pos>` / `TRADEFINISH` / `TRADECANCEL` / `GETTRADE`.

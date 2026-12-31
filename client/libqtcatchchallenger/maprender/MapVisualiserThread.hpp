@@ -46,11 +46,13 @@ public slots:
     QMap_client * loadOtherMap(const CATCHCHALLENGER_TYPE_MAPID &mapIndex);
     //drop and remplace by Map_loader info
     bool loadOtherMapClientPart(QMap_client *parsedMap);
-    bool loadOtherMapMetaData(QMap_client *parsedMap);
+    bool loadOtherMapMetaData(const CATCHCHALLENGER_TYPE_MAPID &mapIndex,QMap_client *parsedMap);
     void loadBotFile();
 public slots:
     virtual void resetAll();
 private:
+    static bool openMapXml(const CATCHCHALLENGER_TYPE_MAPID &mapIndex,tinyxml2::XMLDocument &domDocument);
+    static void loadLitDoors(const CATCHCHALLENGER_TYPE_MAPID &mapIndex,QMap_client *parsedMap);
     Tiled::MapReader reader;
     std::unordered_map<std::string/*name*/,std::unordered_map<CATCHCHALLENGER_TYPE_BOTID/*bot id*/,CatchChallenger::Bot> > botFiles;
     std::string language;

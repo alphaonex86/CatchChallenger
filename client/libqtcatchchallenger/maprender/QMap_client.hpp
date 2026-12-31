@@ -67,6 +67,7 @@ public:
     std::unordered_map<std::pair<COORD_TYPE,COORD_TYPE>,MapDoor*,pairhash> doors;
     std::unordered_map<std::pair<COORD_TYPE,COORD_TYPE>,TriggerAnimation*,pairhash> triggerAnimations;
     std::unordered_map<std::pair<COORD_TYPE,COORD_TYPE>,ClientPlantWithTimer *,pairhash> Qplants;//get x,y via Player_private_and_public_informations_Map, this is paralelle structure to store visual part like QTimer and tile
+    std::vector<std::pair<COORD_TYPE,COORD_TYPE> > litDoors;//see MapVisualiserThread::loadLitDoors()
     std::string visualType;
     std::string name;
     std::string zone;

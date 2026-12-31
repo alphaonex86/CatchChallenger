@@ -3,13 +3,13 @@
 
 #include "MapControllerMP.hpp"
 #include "QMap_client.hpp"
+#include "NightFilter.hpp"
 #include "../../general/base/lib.h"
 
 #include <string>
 #include <vector>
 #include <unordered_map>
 #include <QTimer>
-#include <QGraphicsPixmapItem>
 #include <QColor>
 
 class DLL_PUBLIC MapController : public MapControllerMP
@@ -25,14 +25,14 @@ public:
     bool insert_plant_full(const CATCHCHALLENGER_TYPE_MAPID &mapIndex,const COORD_TYPE &x,const COORD_TYPE &y,const uint8_t &plant_id,const uint16_t &seconds_to_mature);
     void setColor(const QColor &color, const uint32_t &timeInMS=0);
     void updateMapColor(const uint32_t &timeInMS=0);//from the type of the current map and the events, like the night
+    void paintNightFilter(QPainter *painter,const QRectF &visible);//visible: part of the scene drawn, in map pixels
     virtual bool asyncMapLoaded(const CATCHCHALLENGER_TYPE_MAPID &mapIndex,QMap_client * tempMapObject);
+protected:
+    void drawForeground(QPainter *painter,const QRectF &rect) override;
 private:
     Tiled::SharedTileset botFlags;
-    QGraphicsPixmapItem *imageOver;
-    bool imageOverAdded;
-    QColor actualColor,tempColor,newColor;
+    NightFilter nightFilter;
     QTimer updateColorTimer;
-    int updateColorIntervale;
     QTimer updateBotTimer;
 protected slots:
     //plant

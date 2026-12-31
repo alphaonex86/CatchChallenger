@@ -189,6 +189,7 @@ public:
             #endif
         };
         std::vector<VisualCategoryCondition> conditions;
+        bool alwaysClear() const;//no filter, whatever the events
         #ifdef CATCHCHALLENGER_CACHE_HPS
         template <class B>
         void serialize(B& buf) const {

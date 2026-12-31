@@ -338,7 +338,20 @@ MainWindow::MainWindow(QWidget *parent) :
 void MainWindow::wireRemoteControl(LocalListener *localListener)
 {
     if(baseWindow!=nullptr && baseWindow->mapController!=nullptr)
+    {
         baseWindow->mapController->wireRemoteControl(localListener);
+        if(!connect(baseWindow->mapController,&MapController::remoteScreenshotRequested,this,&MainWindow::doRemoteScreenshot,Qt::UniqueConnection))
+            abort();
+    }
+}
+
+void MainWindow::doRemoteScreenshot(const QString &path)
+{
+    const QPixmap &shot=grab();
+    if(shot.save(path))
+        emit baseWindow->mapController->remoteReply(QStringLiteral("OK SCREENSHOT %1 %2x%3").arg(path).arg(shot.width()).arg(shot.height()));
+    else
+        emit baseWindow->mapController->remoteReply(QStringLiteral("ERROR SCREENSHOT save failed: %1").arg(path));
 }
 
 MainWindow::~MainWindow()

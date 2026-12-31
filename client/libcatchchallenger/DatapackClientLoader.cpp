@@ -305,9 +305,9 @@ DatapackClientLoader::CCColor DatapackClientLoader::namedColorToCCColor(const st
         return color;
     }
 
-    color.r=data.data()[0];
-    color.g=data.data()[1];
-    color.b=data.data()[2];
+    color.r=static_cast<uint8_t>(data.at(0));
+    color.g=static_cast<uint8_t>(data.at(1));
+    color.b=static_cast<uint8_t>(data.at(2));
     if(ok!=nullptr)
         *ok=true;
     return color;
@@ -2196,6 +2196,7 @@ std::vector<DatapackClientLoader::ProfileText> DatapackClientLoader::profileText
 }
 //visualCategories
 size_t DatapackClientLoader::get_visualCategories_size() const { return visualCategories.size(); }
+bool DatapackClientLoader::VisualCategory::alwaysClear() const { return defaultColor.a==0 && conditions.empty(); }
 const DatapackClientLoader::VisualCategory &DatapackClientLoader::get_visualCategory(const std::string &key) const { return visualCategories.at(key); }
 bool DatapackClientLoader::has_visualCategory(const std::string &key) const { return visualCategories.find(key)!=visualCategories.cend(); }
 //other non-map

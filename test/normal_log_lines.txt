@@ -89,7 +89,7 @@ AutoArgs: --autosolo no savegame found, creating one
 AutoArgs: --autosolo playing savegame: %s
 Base client size without string%s
 Base: Datapack is not empty and get nothing from serveur because the local datapack hash match with the remote%s
-BaseWindow::currentMapLoaded(): map:  %d  with type:  ""
+BaseWindow::currentMapLoaded(): map:  %d  with type:  "%s"
 BaseWindow::protocol_is_good()
 CATCHCHALLENGER_NOAUDIO def, audio disabled
 CatchChallenger protocol version:%s
@@ -139,7 +139,7 @@ MapVisualiserPlayer::mapDisplayedSlot() mapIndex=%d current_map=%d
 MapVisualiserPlayer::setDatapackPath(%s,test)
 MapVisualiserPlayer::updatePlayerMonsterTile() image not found: %s
 MapVisualiserPlayer::updatePlayerMonsterTile() monster=%d
-OverMapLogic::currentMapLoaded(): map:  %d  with type:  ""
+OverMapLogic::currentMapLoaded(): map:  %d  with type:  "%s"
 Player: /setevent day day
 Player: /setevent day night
 PLAY on_map=%d logins=%d reconnects=%d errors=%d steps=%d fights=%d chats=%d events=%d

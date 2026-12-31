@@ -5,6 +5,7 @@
 #include "../libqtcatchchallenger/Api_client_real.hpp"
 #include "../libqtcatchchallenger/CliClientOptions.hpp"
 #include "TemporaryTile.hpp"
+#include "../libcatchchallenger/ClientVariable.hpp"
 #include "QMap_client.hpp"
 #include "../../general/base/CommonDatapack.hpp"
 #include "../../general/base/CommonDatapackServerSpec.hpp"
@@ -25,18 +26,6 @@ MapController::MapController(const bool &centerOnPlayer,const bool &debugTags,co
         abort();
     botFlags=NULL;
 
-    imageOverAdded=false;
-    updateColorIntervale=0;
-    actualColor=Qt::transparent;
-    tempColor=Qt::transparent;
-    newColor=Qt::transparent;
-    imageOver=new QGraphicsPixmapItem();
-    imageOver->setZValue(1000);
-    if(centerOnPlayer)
-        imageOver->setPos(-width(),-height());
-    else
-        imageOver->setPos(0,0);
-    updateColorTimer.setSingleShot(true);
     updateColorTimer.setInterval(50);
     if(!connect(&updateColorTimer,&QTimer::timeout,this,&MapController::updateColor))
         abort();
@@ -97,10 +86,6 @@ bool MapController::asyncMapLoaded(const CATCHCHALLENGER_TYPE_MAPID &mapIndex,QM
 void MapController::loadPlayerFromCurrentMap()
 {
     MapVisualiserPlayer::loadPlayerFromCurrentMap();
-    //const QRectF &rect=mScene->sceneRect();
-    //qreal x=rect.x()-800,y=rect.y()-600;
-    //imageOver->setPos(QPointF(x,y));
-    //imageOver->setPos(QPointF(-800,-600));
 }
 
 void MapController::updateBot()
@@ -573,50 +558,12 @@ void MapController::loadBotOnTheMap(const CATCHCHALLENGER_TYPE_MAPID &mapIndex, 
 
 void MapController::setColor(const QColor &color, const uint32_t &timeInMS)
 {
-    /*QBrush brush;
-    brush.setColor(QColor(45,85,111,150));
-    QGraphicsRectItem *rect=mScene->addRect(0,0,8000,6000,QPen(),brush);
-    rect->setZValue(1000);
-    mScene->addItem(rect);*/
-    updateColorTimer.stop();
-    if(imageOverAdded)
-    {
-        imageOverAdded=false;
-        mScene->removeItem(imageOver);
-    }
-    if(timeInMS<50)
-    {
-        updateColorIntervale=0;
-        actualColor=color;
-        tempColor=color;
-        newColor=color;
-        QPixmap pixmap(width()*4,height()*4);
-        pixmap.fill(color);
-        imageOver->setPixmap(pixmap);
-        if(newColor.alpha()!=0)
-            if(!imageOverAdded)
-            {
-                imageOverAdded=true;
-                mScene->addItem(imageOver);
-            }
-    }
+    nightFilter.setColor(color,timeInMS/updateColorTimer.interval());
+    if(timeInMS>=static_cast<uint32_t>(updateColorTimer.interval()))
+        updateColorTimer.start();
     else
-    {
-        newColor=color;
-        updateColorIntervale=timeInMS/50;
-        if(newColor.alpha()!=0 || tempColor.alpha()!=0)
-            if(!imageOverAdded)
-            {
-                imageOverAdded=true;
-                mScene->addItem(imageOver);
-            }
-        if(tempColor.alpha()==0)
-            tempColor=QColor(color.red(),color.green(),color.blue(),0);
-        if(newColor.alpha()==0)
-            newColor=QColor(tempColor.red(),tempColor.green(),tempColor.blue(),0);
-        actualColor=tempColor;
-        updateColor();
-    }
+        updateColorTimer.stop();
+    viewport()->update();
 }
 
 void MapController::updateMapColor(const uint32_t &timeInMS)
@@ -654,142 +601,37 @@ void MapController::newEvent(const uint8_t &event,const uint8_t &event_value)
 
 void MapController::updateColor()
 {
-    if(!player_informations_is_set)
+    if(!nightFilter.nextStep())
+        updateColorTimer.stop();
+    viewport()->update();
+}
+
+void MapController::drawForeground(QPainter *painter,const QRectF &)
+{
+    paintNightFilter(painter,mapToScene(viewport()->rect()).boundingRect());
+}
+
+void MapController::paintNightFilter(QPainter *painter,const QRectF &visible)
+{
+    if(!nightFilter.isVisible())
         return;
-    int rdiff;
+    std::vector<QPointF> lights;
+    std::unordered_map<CATCHCHALLENGER_TYPE_MAPID,CatchChallenger::QMap_client *>::const_iterator map=CatchChallenger::QMap_client::all_map.cbegin();
+    while(map!=CatchChallenger::QMap_client::all_map.cend())
     {
-        rdiff=newColor.red()-actualColor.red();
-        if(rdiff==0)
-        {}
-        else if(rdiff/(updateColorIntervale)!=0)
+        const CatchChallenger::QMap_client * const mapFull=map->second;
+        if(mapFull!=NULL && mapFull->displayed)
         {
-            rdiff/=updateColorIntervale;
-            if(rdiff>0)
+            unsigned int index=0;
+            while(index<mapFull->litDoors.size())
             {
-                if(rdiff>(newColor.red()-tempColor.red()))
-                    rdiff=(newColor.red()-tempColor.red());
-            }
-            else
-            {
-                if(rdiff<(newColor.red()-tempColor.red()))
-                    rdiff=(newColor.red()-tempColor.red());
+                const std::pair<COORD_TYPE,COORD_TYPE> &door=mapFull->litDoors.at(index);
+                lights.push_back(QPointF(mapFull->relative_x_pixel+door.first*CLIENT_BASE_TILE_SIZE+CLIENT_BASE_TILE_SIZE/2,
+                                         mapFull->relative_y_pixel+door.second*CLIENT_BASE_TILE_SIZE+CLIENT_BASE_TILE_SIZE/2));
+                index++;
             }
         }
-        else
-        {
-            if(newColor.red()!=tempColor.red())
-            {
-                if(newColor.red()>tempColor.red())
-                    rdiff=1;
-                else
-                    rdiff=-1;
-            }
-        }
+        ++map;
     }
-    int gdiff;
-    {
-        gdiff=newColor.green()-actualColor.green();
-        if(gdiff==0)
-        {}
-        else if(gdiff/(updateColorIntervale)!=0)
-        {
-            gdiff/=updateColorIntervale;
-            if(gdiff>0)
-            {
-                if(gdiff>(newColor.green()-tempColor.green()))
-                    gdiff=(newColor.green()-tempColor.green());
-            }
-            else
-            {
-                if(gdiff<(newColor.green()-tempColor.green()))
-                    gdiff=(newColor.green()-tempColor.green());
-            }
-        }
-        else
-        {
-            if(newColor.green()!=tempColor.green())
-            {
-                if(newColor.green()>tempColor.green())
-                    gdiff=1;
-                else
-                    gdiff=-1;
-            }
-        }
-    }
-    int bdiff;
-    {
-        bdiff=newColor.blue()-actualColor.blue();
-        if(bdiff==0)
-        {}
-        else if(bdiff/(updateColorIntervale)!=0)
-        {
-            bdiff/=updateColorIntervale;
-            if(bdiff>0)
-            {
-                if(bdiff>(newColor.blue()-tempColor.blue()))
-                    bdiff=(newColor.blue()-tempColor.blue());
-            }
-            else
-            {
-                if(bdiff<(newColor.blue()-tempColor.blue()))
-                    bdiff=(newColor.blue()-tempColor.blue());
-            }
-        }
-        else
-        {
-            if(newColor.blue()!=tempColor.blue())
-            {
-                if(newColor.blue()>tempColor.blue())
-                    bdiff=1;
-                else
-                    bdiff=-1;
-            }
-        }
-    }
-    int adiff;
-    {
-        adiff=newColor.alpha()-actualColor.alpha();
-        if(adiff==0)
-        {}
-        else if(adiff/(updateColorIntervale)!=0)
-        {
-            adiff/=updateColorIntervale;
-            if(adiff>0)
-            {
-                if(adiff>(newColor.alpha()-tempColor.alpha()))
-                    adiff=(newColor.alpha()-tempColor.alpha());
-            }
-            else
-            {
-                if(adiff<(newColor.alpha()-tempColor.alpha()))
-                    adiff=(newColor.alpha()-tempColor.alpha());
-            }
-        }
-        else
-        {
-            if(newColor.alpha()!=tempColor.alpha())
-            {
-                if(newColor.alpha()>tempColor.alpha())
-                    adiff=1;
-                else
-                    adiff=-1;
-            }
-        }
-    }
-    tempColor=QColor(tempColor.red()+rdiff,tempColor.green()+gdiff,tempColor.blue()+bdiff,tempColor.alpha()+adiff);
-    QPixmap pixmap(width()*4,height()*4);
-    pixmap.fill(tempColor);
-    imageOver->setPixmap(pixmap);
-    if(tempColor==newColor)
-    {
-        actualColor=newColor;
-        if(newColor.alpha()==0)
-            if(imageOverAdded)
-            {
-                imageOverAdded=false;
-                mScene->removeItem(imageOver);
-            }
-    }
-    else
-        updateColorTimer.start();
+    nightFilter.paint(painter,visible,lights);
 }
