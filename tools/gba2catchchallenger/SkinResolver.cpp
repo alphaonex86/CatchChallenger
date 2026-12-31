@@ -6,6 +6,9 @@
 #include <cstdlib>
 #include <iostream>
 
+// 1 pixel out of 50 may be off by up to twice the tolerance: pngquant moved it
+#define QUANTISED_SHARE 50
+
 SkinResolver::SkinResolver(const std::string &skinBotDir, int perChannelTolerance) :
     skinBotDir_(skinBotDir),
     tolerance_(perChannelTolerance),
@@ -24,23 +27,30 @@ bool SkinResolver::sameImage(const QImage &a, const QImage &b) const
 {
     if(a.width()!=b.width() || a.height()!=b.height())
         return false;
+    int quantisedPixels=0;
     int y=0;
     while(y<a.height())
     {
         int x=0;
         while(x<a.width())
         {
-            QRgb pa=a.pixel(x,y);
-            QRgb pb=b.pixel(x,y);
-            if(std::abs(qRed(pa)-qRed(pb))>tolerance_) return false;
-            if(std::abs(qGreen(pa)-qGreen(pb))>tolerance_) return false;
-            if(std::abs(qBlue(pa)-qBlue(pb))>tolerance_) return false;
-            if(std::abs(qAlpha(pa)-qAlpha(pb))>tolerance_) return false;
+            const QRgb pa=a.pixel(x,y);
+            const QRgb pb=b.pixel(x,y);
+            // the colour of a transparent pixel is lost by the PNG shrink
+            if(qAlpha(pa)!=0 || qAlpha(pb)!=0)
+            {
+                const int difference=qMax(qMax(std::abs(qRed(pa)-qRed(pb)),std::abs(qGreen(pa)-qGreen(pb))),
+                                          qMax(std::abs(qBlue(pa)-qBlue(pb)),std::abs(qAlpha(pa)-qAlpha(pb))));
+                if(difference>tolerance_*2)
+                    return false;
+                if(difference>tolerance_)
+                    quantisedPixels++;
+            }
             x++;
         }
         y++;
     }
-    return true;
+    return quantisedPixels*QUANTISED_SHARE<=a.width()*a.height();
 }
 
 void SkinResolver::loadExisting()

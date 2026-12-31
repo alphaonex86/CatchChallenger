@@ -4,7 +4,8 @@
 // Maps a candidate sprite (extracted from the ROM) onto a CatchChallenger bot
 // skin: reuse an existing skin when the pixels match, otherwise register a new
 // one.  "Match" = both images cropped to their opaque content bounding box,
-// equal cropped size, and every R/G/B/A channel within +-10% of full scale.
+// equal cropped size, and every R/G/B/A channel within +-10% of full scale
+// (a stored skin went through pngquant, see sameImage()).
 
 #include <QImage>
 #include <string>
