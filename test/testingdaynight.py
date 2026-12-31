@@ -3,7 +3,8 @@
 
 Solo game, "/setevent day night" then "day" typed in the chat, screenshots through
 the automation channel. The night has to darken the map to blue, the doors of the
-houses have to stay lit, the day has to come back as it was. The city also gets a
+houses have to stay lit, the day has to come back as it was. qtopengl also runs with a
+real OpenGL (software, Xvfb), with and without the blend extension an old GPU lacks. The city also gets a
 "Lights" layer holding a tile of lava and one of water: never drawn, but red and blue
 light once it is dark. The spots are those of the city of the "test" maincode: the player starts at 15,26."""
 import sys
@@ -72,6 +73,16 @@ CLIENTS = {
     "qtopengl": ("client/catchchallenger.pro",
                  "CATCHCHALLENGER_BUILD_QTOPENGL_SINGLEPLAYER"),
 }
+BLEND_EXTENSIONS = ("GL_KHR_blend_equation_advanced", "GL_KHR_blend_equation_advanced_coherent",
+                    "GL_NV_blend_equation_advanced", "GL_NV_blend_equation_advanced_coherent")
+# (case, client, environment over Xvfb, None = no window and no OpenGL)
+CASES = (
+    ("qtcpu800x600", "qtcpu800x600", None),
+    ("qtopengl", "qtopengl", None),
+    ("qtopengl OpenGL", "qtopengl", {}),
+    ("qtopengl old GPU", "qtopengl",
+     {"MESA_EXTENSION_OVERRIDE": " ".join("-" + name for name in BLEND_EXTENSIONS)}),
+)
 RUN_ROOT = build_paths.build_path("client/build/run-daynight" + SUFFIX)
 LIT_DATAPACK = os.path.join(RUN_ROOT, "datapack")
 
@@ -288,13 +299,38 @@ def look_at_the_night(client, problems):
             f"water {[round(c) for c in water_day]} -> {[round(c) for c in water_night]}")
 
 
-def night_case(client_name, binary):
-    run_dir = os.path.join(RUN_ROOT, client_name)
+def start_xvfb():
+    """(process, display) of an X server of our own, the free display is chosen by it."""
+    read_fd, write_fd = os.pipe()
+    try:
+        proc = subprocess.Popen(["Xvfb", "-displayfd", str(write_fd), "-screen", "0", "1280x800x24", "-nolisten", "tcp"],
+                                pass_fds=(write_fd,), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                preexec_fn=process_helpers.setsid_and_pdeathsig)
+    except OSError as error:
+        os.close(read_fd)
+        os.close(write_fd)
+        log_info(f"Xvfb: {error}")
+        return None, ""
+    os.close(write_fd)
+    with os.fdopen(read_fd) as f:
+        display = f.readline().strip()
+    return proc, ":" + display if display else ""
+
+
+def night_case(case, binary, window_env):
+    run_dir = os.path.join(RUN_ROOT, case.replace(" ", "-"))
     if os.path.isdir(run_dir):
         shutil.rmtree(run_dir)
     os.makedirs(run_dir)
-    client = solo_client.SoloClient(binary, run_dir, wrapper=diagnostic.runtime_wrapper(DIAG),
-                                    env=diagnostic.runtime_env(DIAG))
+    env = dict(diagnostic.runtime_env(DIAG) or {})
+    xvfb = None
+    if window_env is not None:
+        xvfb, display = start_xvfb()
+        if not display:
+            log_fail(f"{case} night", "no Xvfb on this host, needed for a real OpenGL")
+            return
+        env.update(QT_QPA_PLATFORM="xcb", DISPLAY=display, LIBGL_ALWAYS_SOFTWARE="1", **window_env)
+    client = solo_client.SoloClient(binary, run_dir, wrapper=diagnostic.runtime_wrapper(DIAG), env=env)
     diagnostic.record_cmd(client.args, run_dir)
     problems = []
     detail = ""
@@ -304,15 +340,18 @@ def night_case(client_name, binary):
     else:
         detail = look_at_the_night(client, problems)
     code = client.stop()
+    if xvfb is not None:
+        xvfb.terminate()
+        xvfb.wait()
     if code != 0:
         problems.append(f"exit {code} instead of a clean quit")
     if not os.path.exists(os.path.join(LIT_DATAPACK, OWNER_FILE)):
         problems.append(f"the client deleted {OWNER_FILE} of its solo datapack")
     problems += log_check.problems(client.log_path)
     if problems:
-        log_fail(f"{client_name} night", "; ".join(problems) + f" ({run_dir})")
+        log_fail(f"{case} night", "; ".join(problems) + f" ({run_dir})")
     else:
-        log_pass(f"{client_name} night", detail)
+        log_pass(f"{case} night", detail)
 
 
 def main():
@@ -324,12 +363,14 @@ def main():
     for client_name in CLIENTS:
         binary = build(client_name)
         if binary is not None:
-            night_case(client_name, binary)
+            for case, case_client, window_env in CASES:
+                if case_client == client_name:
+                    night_case(case, binary, window_env)
     failed = [(name, _fc.make_detail(detail)) for name, ok, detail in results if not ok]
     _fc.save(SCRIPT_NAME, failed)
     print(f"\n  {len(results) - len(failed)} passed, {len(failed)} failed")
-    # 2 builds, 2 nights: a missing one is a failure, not a silence
-    if failed or len(results) != 2 * len(CLIENTS):
+    # a missing build or night is a failure, not a silence
+    if failed or len(results) != len(CLIENTS) + len(CASES):
         sys.exit(1)
 
 

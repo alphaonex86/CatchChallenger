@@ -310,6 +310,12 @@ bool DatapackDownloaderBase::getHttpFileBase(const std::string &url, const std::
     std::string fullPath=mDatapackBase+'/'+fileName;
     stringreplaceAll(fullPath,"//","/");
 
+    addDownload(url,fullPath);
+    return true;
+}
+
+void DatapackDownloaderBase::addDownload(const std::string &url,const std::string &fullPath)
+{
     MemoryStruct *chunk=new MemoryStruct;
     chunk->fileName=fullPath;
     chunk->memory = static_cast<char *>(malloc(1));  /* will be grown as needed by the realloc above */
@@ -321,9 +327,9 @@ bool DatapackDownloaderBase::getHttpFileBase(const std::string &url, const std::
         std::cerr << "curl_easy_init() failed abort" << std::endl;
         abort();
     }
-    if(DatapackDownloaderBase::proxyStringForCurl!=NULL)
+    if(proxyStringForCurl!=NULL)
     {
-        curl_easy_setopt(curl, CURLOPT_PROXY, DatapackDownloaderBase::proxyStringForCurl);
+        curl_easy_setopt(curl, CURLOPT_PROXY, proxyStringForCurl);
         curl_easy_setopt(curl, CURLOPT_PROXYPORT, EventLoopServerLoginSlave::unixServerLoginSlave->destination_proxy_port);
         curl_easy_setopt(curl, CURLOPT_PROXYTYPE, CURLPROXY_SOCKS5_HOSTNAME);
     }
@@ -348,14 +354,133 @@ bool DatapackDownloaderBase::getHttpFileBase(const std::string &url, const std::
         std::cerr << "Unable to set curl CURLOPT_WRITEDATA" << std::endl;
         abort();
     }
-    DatapackDownloaderBase::curlPrivateData[curl]=chunk;
-    if(DatapackDownloaderBase::DatapackDownloaderBase::curlmCount<10)
+    curlPrivateData[curl]=chunk;
+    curlSuspendList.push_back(curl);
+}
+
+//at most 10 at the same time, false on the first file that fails: nothing stays in the queue
+bool DatapackDownloaderBase::downloadAll(unsigned int &fileWritten)
+{
+    std::unordered_map<CURL *,uint8_t> tryCount;
+    while(!curlPrivateData.empty())
     {
-        curl_multi_add_handle(DatapackDownloaderBase::curlm, curl);
-        DatapackDownloaderBase::DatapackDownloaderBase::curlmCount++;
+        while(curlmCount<10 && !curlSuspendList.empty())
+        {
+            curl_multi_add_handle(curlm,curlSuspendList.back());
+            curlmCount++;
+            curlSuspendList.pop_back();
+        }
+        int handle_count=0;
+        const CURLMcode multiResult=curl_multi_perform(curlm,&handle_count);
+        if(multiResult!=CURLM_OK)
+        {
+            std::cerr << "curl_multi_perform() failed: " << curl_multi_strerror(multiResult) << std::endl;
+            dropDownloads();
+            return false;
+        }
+        int msgs_in_queue=0;
+        CURLMsg *msg=curl_multi_info_read(curlm,&msgs_in_queue);
+        while(msg!=NULL)
+        {
+            if(msg->msg==CURLMSG_DONE)
+            {
+                CURL * const curl=msg->easy_handle;
+                const CURLcode res=msg->data.result;//msg is lost by the remove
+                MemoryStruct * const chunk=static_cast<MemoryStruct *>(curlPrivateData.at(curl));
+                curl_multi_remove_handle(curlm,curl);
+                curlmCount--;
+                tryCount[curl]++;
+                if(res==CURLE_GOT_NOTHING && tryCount.at(curl)<3)
+                {
+                    chunk->size=0;
+                    curlSuspendList.push_back(curl);
+                }
+                else
+                {
+                    long http_code=0;
+                    const char *url="";
+                    curl_easy_getinfo(curl,CURLINFO_RESPONSE_CODE,&http_code);
+                    curl_easy_getinfo(curl,CURLINFO_EFFECTIVE_URL,&url);
+                    if(res!=CURLE_OK || http_code!=200)
+                    {
+                        std::cerr << "get url " << url << ": " << res << " failed with code " << http_code << ", error string: " << curl_easy_strerror(res) << std::endl;
+                        dropDownloads();
+                        return false;
+                    }
+                    std::cout << "Downloaded: " << url << std::endl;
+                    if(!saveDownload(*chunk))
+                    {
+                        dropDownloads();
+                        return false;
+                    }
+                    fileWritten++;
+                    freeDownload(curl);
+                    curlPrivateData.erase(curl);
+                    tryCount.erase(curl);
+                }
+            }
+            msg=curl_multi_info_read(curlm,&msgs_in_queue);
+        }
+        if(!curlPrivateData.empty())
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
-    else
-        DatapackDownloaderBase::curlSuspendList.push_back(curl);
+    return true;
+}
+
+void DatapackDownloaderBase::freeDownload(CURL * const curl)
+{
+    MemoryStruct * const chunk=static_cast<MemoryStruct *>(curlPrivateData.at(curl));
+    free(chunk->memory);
+    delete chunk;
+    curl_easy_cleanup(curl);
+}
+
+void DatapackDownloaderBase::dropDownloads()
+{
+    std::unordered_map<CURL *,void *>::const_iterator i=curlPrivateData.cbegin();
+    while(i!=curlPrivateData.cend())
+    {
+        curl_multi_remove_handle(curlm,i->first);
+        freeDownload(i->first);
+        ++i;
+    }
+    curlPrivateData.clear();
+    curlSuspendList.clear();
+    curlmCount=0;
+}
+
+//the hash of the content goes into the modification time, a cache for the next checksum
+bool DatapackDownloaderBase::saveDownload(const MemoryStruct &chunk)
+{
+    if(!FacilityLibGateway::mkpath(FacilityLibGeneral::getFolderFromFile(chunk.fileName)))
+    {
+        std::cerr << "unable to make the path: " << chunk.fileName << std::endl;
+        return false;
+    }
+    FILE * const fp=fopen(chunk.fileName.c_str(),"wb");
+    if(fp==NULL)
+    {
+        std::cerr << "unable to open file to write: " << chunk.fileName << ": " << errno << std::endl;
+        return false;
+    }
+    const bool written=fwrite(chunk.memory,1,chunk.size,fp)==chunk.size;
+    if(fclose(fp)!=0 || !written)
+    {
+        std::cerr << "unable to write: " << chunk.fileName << ": " << errno << std::endl;
+        return false;
+    }
+    uint32_t h=0;
+    XXH32_canonical_t htemp;
+    XXH32_canonicalFromHash(&htemp,XXH32(chunk.memory,chunk.size,0));
+    memcpy(&h,&htemp.digest,sizeof(h));
+    utimbuf butime;
+    butime.actime=h;
+    butime.modtime=h;
+    if(utime(chunk.fileName.c_str(),&butime)!=0)
+    {
+        std::cerr << "hash cache into modification time set failed: " << chunk.fileName << ": " << errno << std::endl;
+        return false;
+    }
     return true;
 }
 
@@ -951,226 +1076,12 @@ void DatapackDownloaderBase::httpFinishedForDatapackListBase(const std::vector<c
                 index++;
             }
 
-            int handle_count=0;
-            CURLMsg *msg;
-            std::unordered_map<std::string,uint8_t> retry;
-            do
+            if(!downloadAll(numberOfFileWritten))
             {
-                /*const CURLMcode res = */curl_multi_perform(DatapackDownloaderBase::curlm, &handle_count);
-                int msgs_in_queue=0;
-                while((msg = curl_multi_info_read(DatapackDownloaderBase::curlm, &msgs_in_queue)))
-                {
-                    if(msg->msg == CURLMSG_DONE)
-                    {
-                        DatapackDownloaderBase::DatapackDownloaderBase::curlmCount--;
-                        char *url=NULL;
-                        CURL *curl = msg->easy_handle;
-                        if(curl==NULL)
-                        {
-                            std::cerr << "msg->easy_handle==NULL" << ", file: " << __FILE__ << ":" << __LINE__ << std::endl << std::endl;
-                            abort();
-                        }
-                        const CURLcode res = msg->data.result;
-                        long http_code = 0;
-                        if(curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code)!=CURLE_OK)
-                        {
-                            std::cerr << "curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code)!=CURLE_OK: " << curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code) << ", file: " << __FILE__ << ":" << __LINE__ << std::endl << std::endl;
-                            abort();
-                        }
-                        if(curl_easy_getinfo(curl, CURLINFO_EFFECTIVE_URL, &url)!=CURLE_OK)
-                        {
-                            std::cerr << "curl_easy_getinfo(curl, CURLINFO_EFFECTIVE_URL, &url)!=CURLE_OK: " << curl_easy_getinfo(curl, CURLINFO_EFFECTIVE_URL, &url) << ", file: " << __FILE__ << ":" << __LINE__ << std::endl << std::endl;
-                            abort();
-                        }
-                        if(res==CURLE_GOT_NOTHING)
-                        {
-                            uint8_t count=1;
-                            if(retry.find(url)!=retry.cend())
-                            {
-                                retry[url]++;
-                                count=retry.at(url);
-                            }
-                            else
-                                retry[url]=1;
-                            if(count<3)
-                            {
-                                curl_multi_remove_handle(DatapackDownloaderBase::curlm,curl);
-                                curl_easy_cleanup(curl);
-                                curl_multi_add_handle(DatapackDownloaderBase::curlm, url);
-                                if(DatapackDownloaderBase::proxyStringForCurl!=NULL)
-                                {
-                                    curl_easy_setopt(curl, CURLOPT_PROXY, DatapackDownloaderBase::proxyStringForCurl);
-                                    curl_easy_setopt(curl, CURLOPT_PROXYPORT, EventLoopServerLoginSlave::unixServerLoginSlave->destination_proxy_port);
-                                    curl_easy_setopt(curl, CURLOPT_PROXYTYPE, CURLPROXY_SOCKS5_HOSTNAME);
-                                }
-                                DatapackDownloaderBase::DatapackDownloaderBase::curlmCount++;
-                                continue;
-                            }
-                        }
-                        if(res!=CURLE_OK || http_code!=200)
-                        {
-                            httpError=true;
-                            std::cerr << "get url " << url << ": " << res << " failed with code " << http_code << ", error string: " << curl_easy_strerror(res) << ", file: " << __FILE__ << ":" << __LINE__ << std::endl;
-                            datapackDownloadError();
-                            curl_multi_remove_handle(DatapackDownloaderBase::curlm,curl);
-                            while((msg = curl_multi_info_read(DatapackDownloaderBase::curlm, &msgs_in_queue)))
-                            {
-                                MemoryStruct *chunk=NULL;
-                                if(DatapackDownloaderBase::curlPrivateData.find(curl)==DatapackDownloaderBase::curlPrivateData.cend())
-                                {
-                                    std::cerr << "DatapackDownloaderBase::curlPrivateData.find(curl) not found: " << ", file: " << __FILE__ << ":" << __LINE__ << std::endl << std::endl;
-                                    abort();
-                                }
-                                chunk=static_cast<MemoryStruct *>(DatapackDownloaderBase::curlPrivateData.at(curl));
-                                DatapackDownloaderBase::curlPrivateData.erase(curl);
-                                if(chunk!=NULL)
-                                {
-                                    if(chunk->memory!=NULL)
-                                        delete chunk->memory;
-                                    delete chunk;
-                                }
-                                curl_multi_remove_handle(DatapackDownloaderBase::curlm,curl);
-                            }
-                            curl_easy_cleanup(curl);
-                            return;
-                        }
-                        std::cout << "Downloaded: " << url << std::endl;
-                        numberOfFileWritten++;
-                        if(DatapackDownloaderBase::DatapackDownloaderBase::curlmCount<10 && !DatapackDownloaderBase::curlSuspendList.empty())
-                        {
-                            curl_multi_add_handle(DatapackDownloaderBase::curlm, DatapackDownloaderBase::curlSuspendList.back());
-                            if(DatapackDownloaderBase::proxyStringForCurl!=NULL)
-                            {
-                                curl_easy_setopt(DatapackDownloaderBase::curlSuspendList.back(), CURLOPT_PROXY, DatapackDownloaderBase::proxyStringForCurl);
-                                curl_easy_setopt(DatapackDownloaderBase::curlSuspendList.back(), CURLOPT_PROXYPORT, EventLoopServerLoginSlave::unixServerLoginSlave->destination_proxy_port);
-                                curl_easy_setopt(DatapackDownloaderBase::curlSuspendList.back(), CURLOPT_PROXYTYPE, CURLPROXY_SOCKS5_HOSTNAME);
-                            }
-                            DatapackDownloaderBase::DatapackDownloaderBase::curlmCount++;
-                            DatapackDownloaderBase::curlSuspendList.pop_back();
-                        }
-
-                        MemoryStruct *chunk=NULL;
-                        if(DatapackDownloaderBase::curlPrivateData.find(curl)==DatapackDownloaderBase::curlPrivateData.cend())
-                        {
-                            std::cerr << "DatapackDownloaderBase::curlPrivateData.find(curl) not found: " << ", file: " << __FILE__ << ":" << __LINE__ << std::endl << std::endl;
-                            abort();
-                        }
-                        chunk=static_cast<MemoryStruct *>(DatapackDownloaderBase::curlPrivateData.at(curl));
-                        DatapackDownloaderBase::curlPrivateData.erase(curl);
-
-                        if(chunk!=NULL)
-                        {
-                            if(!FacilityLibGateway::mkpath(FacilityLibGeneral::getFolderFromFile(chunk->fileName)))
-                            {
-                                std::cerr << "unable to make the path: " << chunk->fileName << ", file: " << __FILE__ << ":" << __LINE__ << std::endl << std::endl;
-                                abort();
-                            }
-
-                            #ifdef CATCHCHALLENGER_HARDENED
-                            {
-                                FILE *pFile = fopen(chunk->fileName.c_str(),"rb");
-                                if(pFile!=NULL)
-                                {
-                                    size_t lSize;
-                                    char * buffer;
-                                    size_t result;
-
-                                    // obtain file size:
-                                    fseek (pFile , 0 , SEEK_END);
-                                    lSize = ftell (pFile);
-                                    rewind (pFile);
-
-                                    // allocate memory to contain the whole file:
-                                    buffer = (char*) malloc (sizeof(char)*lSize);
-                                    if (buffer == NULL) {fputs ("Memory error",stderr); exit (2);}
-
-                                    // copy the file into the buffer:
-                                    result = fread (buffer,1,lSize,pFile);
-                                    if (result != lSize) {fputs ("Reading error",stderr); exit (3);}
-
-                                    if(result==chunk->size)
-                                    {
-                                        if(memcmp(buffer,chunk->memory,result)==0)
-                                        {
-                                            std::cerr << "duplicate download detected: " << chunk->fileName << ", the file on hdd is same than downloaded file (abort) " << __FILE__ << ":" << __LINE__ << std::endl << std::endl;
-                                            //abort();
-                                        }
-                                    }
-
-                                    fclose(pFile);
-                                    free (buffer);
-                                }
-                            }
-                            #endif
-                            FILE *fp = fopen(chunk->fileName.c_str(),"wb");
-                            if(fp!=NULL)
-                            {
-                                fwrite(chunk->memory,1,chunk->size,fp);
-                                fclose(fp);
-                            }
-                            else
-                            {
-                                httpError=true;
-                                datapackDownloadError();
-                                std::cerr << "unable to open file to write:" << chunk->fileName << std::endl;
-                                abort();
-                            }
-                            uint32_t h=0;
-                            XXH32_canonical_t htemp;
-                            XXH32_canonicalFromHash(&htemp,XXH32(chunk->memory,chunk->size,0));
-                            memcpy(&h,&htemp.digest,sizeof(h));
-                            utimbuf butime;butime.actime=h;butime.modtime=h;
-                            #ifndef CATCHCHALLENGER_HARDENED
-                            utime(chunk->fileName.c_str(),&butime);
-                            #else
-                            if(utime(chunk->fileName.c_str(),&butime)!=0)
-                            {
-                                std::cerr << "hash cache into modification time set failed (abort) " << __FILE__ << ":" << __LINE__ << std::endl << std::endl;
-                                abort();
-                            }
-                            #endif
-
-                            std::cout << "download save: " << chunk->fileName.c_str() << " size: " << chunk->size << " " << __FILE__ << ":" << __LINE__ << std::endl;
-                            if(chunk->size<=0)
-                                std::cerr << "download save: " << chunk->fileName.c_str() << " size: " << chunk->size << ", empty file? bug? " << __FILE__ << ":" << __LINE__ << std::endl;
-
-                            #ifdef CATCHCHALLENGER_HARDENED
-                            struct stat sb;
-                            if (stat(chunk->fileName.c_str(), &sb) == 0)
-                            {
-                                if(sb.st_mtime!=h)
-                                {
-                                    std::cerr << "hash cache into modification time wrong (abort) " << __FILE__ << ":" << __LINE__ << std::endl << std::endl;
-                                    abort();
-                                }
-                            }
-                            else
-                            {
-                                std::cerr << "unable to open modification time of datapack to check the hash (abort) " << __FILE__ << ":" << __LINE__ << std::endl << std::endl;
-                                abort();
-                            }
-                            #endif
-
-                            if(chunk->memory!=NULL)
-                                delete chunk->memory;
-                            delete chunk;
-                        }
-                        else
-                        {
-                            std::cerr << "chunk is null" << std::endl;
-                            abort();
-                        }
-                        curl_multi_remove_handle(DatapackDownloaderBase::curlm,curl);
-                        curl_easy_cleanup(curl);
-                    }
-                }
-                if(handle_count == 0)
-                    break;
-                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                httpError=true;
+                datapackDownloadError();
+                return;
             }
-            while(handle_count>0 || !DatapackDownloaderBase::curlSuspendList.empty() || DatapackDownloaderBase::curlmCount>0);
-            std::cout << "handle_count == 0: leave the curl loop into " << std::string(__FILE__) << ":" << std::to_string(__LINE__) << std::endl;
-            curl_multi_cleanup(DatapackDownloaderBase::curlm);
 
             index=0;
             while(index<datapackFilesListBase.size())

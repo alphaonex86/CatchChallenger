@@ -237,6 +237,7 @@ except (AttributeError, ValueError):
     pass
 
 import build_paths
+import datapack_stage
 import diagnostic
 import wall_cap
 wall_cap.arm()
@@ -261,6 +262,7 @@ NPROC         = str(multiprocessing.cpu_count())
 PORT_LOGIN_1  = 61930
 PORT_LOGIN_2  = 61931
 PORT_LOGIN_PROXY = 61932
+PORT_GATEWAY  = 61933
 _proxy_checked = set()
 PORT_MASTER   = 61935
 PORT_GAME_1   = 61940
@@ -1050,6 +1052,26 @@ def _xml_login(port, db_kind, max_players, mirror, mode="direct"):
 """
 
 
+def _xml_gateway(port, login_port):
+    return f"""<?xml version="1.0"?>
+<configuration>
+    <ip value=""/>
+    <port value="{port}"/>
+    <destination_ip value="127.0.0.1"/>
+    <destination_port value="{login_port}"/>
+    <destination_proxy_ip value=""/>
+    <destination_proxy_port value="1"/>
+    <httpDatapackMirrorRewriteBase value="{NGINX_URL_BASE}"/>
+    <httpDatapackMirrorRewriteMainAndSub value="{NGINX_URL_BASE}"/>
+    <commandUpdateDatapack>
+        <base value=""/>
+        <main value=""/>
+        <sub value=""/>
+    </commandUpdateDatapack>
+</configuration>
+"""
+
+
 def _xml_gameserver(port, db_kind, max_players, mirror):
     db_host = db_host_for(db_kind)
     # gsa is OPTIONALLY built with CATCHCHALLENGER_SERVER_DATAPACK_ONLYBYMIRROR.
@@ -1194,8 +1216,8 @@ def build_cluster(db_define):
     ]
     base = os.path.join(TMPFS_BUILD, "cluster",
                         db_define.replace("CATCHCHALLENGER_DB_", "").lower())
-    # Master + login: single build each.
-    for sub in ["server/master", "server/login"]:
+    # Master + login + gateway: single build each.
+    for sub in ["server/master", "server/login", "server/gateway"]:
         bd = os.path.join(base, sub.replace("/", "_"))
         ok, detail = cmake_configure_and_build(sub, bd, cmake_flags)
         if not ok:
@@ -1338,7 +1360,8 @@ class ServerProc:
         }.get(self.label, "server-properties.xml")
         with open(os.path.join(self.work_dir, xml_name), "w") as fp:
             fp.write(self.xml_text)
-        # Each server needs its own datapack. Symlink to avoid copying ~100 MB.
+        # Each server needs its own datapack. Symlink to avoid copying ~100 MB
+        # (the gateway writes into it: its check makes a copy before).
         dp_dst = os.path.join(self.work_dir, "datapack")
         if not os.path.exists(dp_dst):
             os.symlink(DATAPACK_SRC, dp_dst)
@@ -1951,6 +1974,64 @@ def check_proxy_select_no_fd_leak(tag, work_root, spawned_servers):
         log_pass(label, f"proxy login fds {before} -> {after} after {selects} selects")
 
 
+GATEWAY_STALE_FILES = 25  # more than the 10 downloads the gateway does at once
+
+
+def make_datapack_old(datapack):
+    """Files changed, missing and to remove, in the base and in each main code."""
+    main_root = os.path.join(datapack, "map", "main")
+    for root in [os.path.join(datapack, "items")] + sorted(entry.path for entry in os.scandir(main_root)):
+        paths = sorted(os.path.join(folder, name) for folder, _, names in os.walk(root)
+                       for name in names if name.endswith((".xml", ".tmx", ".png")))
+        for index, path in enumerate(paths[:GATEWAY_STALE_FILES * 2]):
+            if index % 2:
+                os.remove(path)
+            else:
+                with open(path, "ab") as fp:
+                    fp.write(b"\n")
+        with open(os.path.join(root, "removed-since.xml"), "w", encoding="utf-8") as fp:
+            fp.write("<old/>\n")
+
+
+def check_gateway_to_game_server(tag, base, work_root, character, spawned_servers):
+    """The login gives the address of the game server, the gateway leaves the login
+    for it: that handshake had a wrong header, the game server refused every client.
+    The gateway starts with an old datapack: it has to update all of it by the mirror."""
+    label = f"{tag}/gateway-to-game-server"
+    t_start = time.monotonic()
+    gateway_dir = os.path.join(work_root, "gateway")
+    datapack = os.path.join(gateway_dir, "datapack")
+    os.makedirs(gateway_dir, exist_ok=True)
+    if os.path.lexists(datapack):
+        shutil.rmtree(datapack)
+    shutil.copytree(datapack_stage.staged_local(DATAPACK_SRC), datapack)
+    make_datapack_old(datapack)
+    gateway = ServerProc(
+        "gateway",
+        bin_path(base, "server/gateway", "catchchallenger-gateway"),
+        gateway_dir,
+        _xml_gateway(PORT_GATEWAY, PORT_LOGIN_1)).start()
+    spawned_servers.append(gateway)
+    ok, detail = gateway.wait_ready()
+    if ok:
+        time.sleep(8)  # the character of the client before is free again
+        ok, detail = client_connect_via(PORT_GATEWAY, character, os.path.join(work_root, "client-home"),
+                                        "via-gateway", timeout=CLIENT_TIMEOUT)
+    if ok and gateway.proc.poll() is not None:
+        ok, detail = False, f"the gateway died (rc={gateway.proc.returncode})"
+    with open(gateway.log_path, encoding="utf-8", errors="replace") as fp:
+        if ok and "tryConnect() to game server finish and success" not in fp.read():
+            ok, detail = False, "the gateway never left the login for the game server"
+    left = [folder for folder, _, names in os.walk(datapack) if "removed-since.xml" in names]
+    if ok and len(left) != len(os.listdir(os.path.join(datapack, "map", "main"))) - 1:
+        ok, detail = False, f"the gateway kept files removed from the datapack: {left}"
+    if ok:
+        log_pass(label, detail, time.monotonic() - t_start)
+    else:
+        gateway._dump_log_tail("client refused through the gateway")
+        log_fail(label, detail, time.monotonic() - t_start)
+
+
 def _run_cluster_variant(db_name, base, max_players,
                          mirror_label, mirror_url,
                          spawned_servers, t_start):
@@ -2092,6 +2173,7 @@ def _run_cluster_variant(db_name, base, max_players,
         # Login proxy mode is exercised once per backend (it is not the default).
         if db_name not in _proxy_checked:
             _proxy_checked.add(db_name)
+            check_gateway_to_game_server(tag, base, work_root, char, spawned_servers)
             check_kicked_connection_closes(f"{tag}/login1-kick-closes", PORT_LOGIN_1)
             check_kicked_connection_closes(f"{tag}/game1-kick-closes", PORT_GAME_1)
             check_proxy_reused_query_number(tag, base, work_root, db_name, max_players,

@@ -5,7 +5,9 @@
 
 #include <QColor>
 #include <QImage>
-#include <QPixmap>
+#include <QOpenGLContext>
+#include <QOpenGLTextureBlitter>
+#include <QPointer>
 #include <QPoint>
 #include <QRect>
 #include <vector>
@@ -38,17 +40,20 @@ public:
     void paint(QPainter *painter,const QRectF &visible,const std::vector<MapLights> &maps);
 private:
     void drawLight(const std::vector<MapLights> &maps);
-    void drawMask(const bool &multiply,const qreal &zoom);//zoom 0: let the painter do it
-    QRgb ground(const QRgb &lightPixel,const bool &multiply) const;
+    void multiplyWithOpenGL(QPainter *painter,const QRect &view);
+    void drawMask(const qreal &zoom);//zoom 0: let the painter do it
+    QRgb ground(const QRgb &lightPixel) const;
 
     QColor startColor,endColor,color;
     unsigned int step,stepCount;
     QRect area;//what light and mask cover, larger than the view to not draw them at each move
     std::vector<std::pair<CATCHCHALLENGER_TYPE_MAPID,QPoint> > lightMaps;//the maps drawn into light
     QImage light;//null if no light in this area
-    QPixmap mask;
+    QImage mask;
     QColor maskColor;
     qreal maskZoom;
+    QOpenGLTextureBlitter blitter;
+    QPointer<QOpenGLContext> blitterContext;//of the blitter, NULL once it is gone
 };
 
 #endif

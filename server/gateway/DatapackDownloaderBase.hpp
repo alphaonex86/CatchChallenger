@@ -14,6 +14,7 @@
 #include "../../general/base/GeneralStructures.hpp"
 
 namespace CatchChallenger {
+struct MemoryStruct;
 class LinkToGameServer;
 class DatapackDownloaderBase
 {
@@ -47,7 +48,12 @@ public:
     static unsigned int curlmCount;
     static std::vector<CURL *> curlSuspendList;
     static std::unordered_map<CURL *,void *> curlPrivateData;
+    static void addDownload(const std::string &url,const std::string &fullPath);
+    static bool downloadAll(unsigned int &fileWritten);
 private:
+    static void freeDownload(CURL * const curl);
+    static void dropDownloads();
+    static bool saveDownload(const MemoryStruct &chunk);
     static std::regex regex_DATAPACK_FILE_REGEX;
     bool datapackTarBase;
     CatchChallenger::DatapackChecksum datapackChecksum;

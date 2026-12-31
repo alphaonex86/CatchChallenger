@@ -97,6 +97,7 @@ protected:
 
     bool parseInputBeforeLogin(const uint8_t &mainCodeType, const uint8_t &queryNumber, const char * const data, const unsigned int &size);
 private:
+    void sendHeaderQuery(const unsigned char * const header,const unsigned int &size);
     int socketFd;
     int reopenSocketFd;
     char *replySelectListInWait;

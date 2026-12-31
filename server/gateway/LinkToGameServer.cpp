@@ -19,8 +19,8 @@
 
 using namespace CatchChallenger;
 
-unsigned char protocolHeaderToMatchLogin[] = {0xA0,0x00,0x9c,0xd6,0x49,0x8d,PROTOCOL_HEADER_VERSION};
-unsigned char protocolHeaderToMatchGameServer[] = {0xA0,0x00,0x60,0x0c,0xd9,0xbb,PROTOCOL_HEADER_VERSION};
+static const unsigned char protocolHeaderToMatchLogin[]=PROTOCOL_HEADER_LOGIN;
+static const unsigned char protocolHeaderToMatchGameServer[]=PROTOCOL_HEADER_GAMESERVER;
 
 LinkToGameServer::LinkToGameServer(
             const int &infd
@@ -424,18 +424,21 @@ void LinkToGameServer::parseIncommingData()
 
 void LinkToGameServer::sendProtocolHeader()
 {
-    //std::cout << this << " LinkToGameServer::sendProtocolHeader() stat: " << std::to_string(stat) << ", protocolQueryNumber: " << std::to_string(protocolQueryNumber) << " " << __FILE__ << ":" << __LINE__ << std::endl;
-    registerOutputQuery(protocolQueryNumber,0xA0);
-    protocolHeaderToMatchLogin[0x01]=protocolQueryNumber;
-    sendRawSmallPacket(reinterpret_cast<const char *>(protocolHeaderToMatchLogin),sizeof(protocolHeaderToMatchLogin));
+    sendHeaderQuery(protocolHeaderToMatchLogin,sizeof(protocolHeaderToMatchLogin));
 }
 
 void LinkToGameServer::sendProtocolHeaderGameServer()
 {
-    //std::cout << this << "LinkToGameServer::sendProtocolHeader() stat: " << std::to_string(stat) << ", protocolQueryNumber: " << std::to_string(protocolQueryNumber) << " " << __FILE__ << ":" << __LINE__ << std::endl;
+    sendHeaderQuery(protocolHeaderToMatchGameServer,sizeof(protocolHeaderToMatchGameServer));
+}
+
+void LinkToGameServer::sendHeaderQuery(const unsigned char * const header,const unsigned int &size)
+{
     registerOutputQuery(protocolQueryNumber,0xA0);
-    protocolHeaderToMatchGameServer[0x01]=protocolQueryNumber;
-    sendRawSmallPacket(reinterpret_cast<const char *>(protocolHeaderToMatchGameServer),sizeof(protocolHeaderToMatchGameServer));
+    ProtocolParsingBase::tempBigBufferForOutput[0x00]=(char)0xA0;
+    ProtocolParsingBase::tempBigBufferForOutput[0x01]=protocolQueryNumber;
+    memcpy(ProtocolParsingBase::tempBigBufferForOutput+1+1,header,size);
+    sendRawSmallPacket(ProtocolParsingBase::tempBigBufferForOutput,1+1+size);
 }
 
 void LinkToGameServer::sendDifferedA8Reply()

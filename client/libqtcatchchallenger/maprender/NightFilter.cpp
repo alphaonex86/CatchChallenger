@@ -1,10 +1,12 @@
 #include "NightFilter.hpp"
 
 #include <QPaintEngine>
-#include <QOpenGLContext>
+#include <QOpenGLFunctions>
+#include <QOpenGLTexture>
 #include <QPainter>
 #include <QRadialGradient>
 #include <QtMath>
+#include <iostream>
 #include <maprenderer.h>
 #include <tilelayer.h>
 
@@ -69,14 +71,11 @@ void NightFilter::paint(QPainter *painter,const QRectF &visible,const std::vecto
     if(!isVisible())
         return;
     const QRect &view=visible.toAlignedRect();
-    //Qt says yes for every OpenGL, but without this extension the mask hides the map
-    const QOpenGLContext * const openGL=QOpenGLContext::currentContext();
-    const bool multiply=painter->paintEngine()->type()==QPaintEngine::Raster
-            || (openGL!=NULL && openGL->hasExtension("GL_KHR_blend_equation_advanced"));
     //without GPU a smooth zoom at each frame is dear: once the fade is over the mask is kept at the size of the screen
     const QTransform transform=painter->worldTransform();
-    const bool cpu=painter->paintEngine()->type()==QPaintEngine::Raster && transform.type()<=QTransform::TxScale && step>=stepCount;
-    const qreal zoom=cpu?transform.m11():0;
+    const bool cpu=painter->paintEngine()->type()==QPaintEngine::Raster;
+    const bool atScreenSize=cpu && transform.type()<=QTransform::TxScale && step>=stepCount;
+    const qreal zoom=atScreenSize?transform.m11():0;
     std::vector<std::pair<CATCHCHALLENGER_TYPE_MAPID,QPoint> > displayed;
     unsigned int index=0;
     while(index<maps.size())
@@ -91,44 +90,80 @@ void NightFilter::paint(QPainter *painter,const QRectF &visible,const std::vecto
         area=QRect(topLeft,QSize((view.width()+AREA_MARGIN*2)/AREA_ALIGN+2,(view.height()+AREA_MARGIN*2)/AREA_ALIGN+2)*AREA_ALIGN);
         lightMaps=displayed;
         drawLight(maps);
-        drawMask(multiply,zoom);
+        drawMask(zoom);
     }
     else if(maskColor!=color || maskZoom!=zoom)
-        drawMask(multiply,zoom);
+        drawMask(zoom);
+    if(!cpu)
+    {
+        multiplyWithOpenGL(painter,view);
+        return;
+    }
     const QPainter::CompositionMode mode=painter->compositionMode();
-    if(multiply)
-        painter->setCompositionMode(QPainter::CompositionMode_Multiply);
-    if(mask.isNull())
-        painter->fillRect(view,QColor::fromRgba(qUnpremultiply(ground(0,multiply))));
-    else if(cpu)
+    painter->setCompositionMode(QPainter::CompositionMode_Multiply);
+    if(light.isNull())
+        painter->fillRect(view,QColor::fromRgb(ground(0)));
+    else if(atScreenSize)
     {
         painter->setWorldTransform(QTransform());
-        painter->drawPixmap(transform.map(QPointF(area.topLeft())).toPoint(),mask);
+        painter->drawImage(transform.map(QPointF(area.topLeft())).toPoint(),mask);
         painter->setWorldTransform(transform);
     }
     else
     {
         const bool smooth=painter->testRenderHint(QPainter::SmoothPixmapTransform);
         painter->setRenderHint(QPainter::SmoothPixmapTransform,true);
-        painter->drawPixmap(area,mask);
+        painter->drawImage(area,mask);
         painter->setRenderHint(QPainter::SmoothPixmapTransform,smooth);
     }
     painter->setCompositionMode(mode);
 }
 
+//QPainter multiplies only with GL_KHR_blend_equation_advanced, and without it hides the map
+//under the mask. The plain blending of any OpenGL does it too.
+void NightFilter::multiplyWithOpenGL(QPainter *painter,const QRect &view)
+{
+    const QRectF target=painter->worldTransform().mapRect(QRectF(light.isNull()?view:area));
+    const QRect viewport(0,0,painter->device()->width(),painter->device()->height());
+    painter->beginNativePainting();
+    QOpenGLContext * const context=QOpenGLContext::currentContext();
+    if(blitterContext!=context)//the first time, or Android gave a new one
+    {
+        blitter.destroy();
+        blitterContext=context;
+        if(context==NULL || !blitter.create())
+            std::cerr << "NightFilter: no OpenGL to draw the light, the night is not shown" << std::endl;
+    }
+    if(blitter.isCreated())
+    {
+        QOpenGLFunctions * const functions=context->functions();
+        functions->glDisable(GL_DEPTH_TEST);
+        functions->glDisable(GL_STENCIL_TEST);
+        functions->glDisable(GL_SCISSOR_TEST);
+        functions->glEnable(GL_BLEND);
+        functions->glBlendFuncSeparate(GL_ZERO,GL_SRC_COLOR,GL_ZERO,GL_ONE);
+        QOpenGLTexture texture(mask,QOpenGLTexture::DontGenerateMipMaps);
+        texture.setMinMagFilters(QOpenGLTexture::Linear,QOpenGLTexture::Linear);
+        texture.setWrapMode(QOpenGLTexture::ClampToEdge);
+        blitter.bind();
+        blitter.blit(texture.textureId(),QOpenGLTextureBlitter::targetTransform(target,viewport),
+                     QOpenGLTextureBlitter::OriginTopLeft);
+        blitter.release();
+    }
+    painter->endNativePainting();
+}
+
 //What the eye sees of a white ground, for each channel: the moon plus this light. Never brighter
-//than the day: the eye adapts. A light hides the moon, the sun hides all: alpha 0. Without
-//the multiply of the painter: the nearest plain colour to put over the map.
-QRgb NightFilter::ground(const QRgb &lightPixel,const bool &multiply) const
+//than the day: the eye adapts. A light hides the moon, the sun hides all: alpha 0.
+QRgb NightFilter::ground(const QRgb &lightPixel) const
 {
     static const int full=255*255;
     const int alpha=color.alpha();
     const int moonSeen=255-qAlpha(lightPixel);
     //twice the colour: a multiply gives less of it to a dark ground than a paint over it
-    const int moonColor=multiply?2:1;
-    const int moonRed=qMin(full,full-alpha*(255-color.red()*moonColor));
-    const int moonGreen=qMin(full,full-alpha*(255-color.green()*moonColor));
-    const int moonBlue=qMin(full,full-alpha*(255-color.blue()*moonColor));
+    const int moonRed=qMin(full,full-alpha*(255-color.red()*2));
+    const int moonGreen=qMin(full,full-alpha*(255-color.green()*2));
+    const int moonBlue=qMin(full,full-alpha*(255-color.blue()*2));
     int red=moonRed/255*moonSeen+qRed(lightPixel)*alpha*LIGHT_STRENGTH;
     int green=moonGreen/255*moonSeen+qGreen(lightPixel)*alpha*LIGHT_STRENGTH;
     int blue=moonBlue/255*moonSeen+qBlue(lightPixel)*alpha*LIGHT_STRENGTH;
@@ -143,10 +178,7 @@ QRgb NightFilter::ground(const QRgb &lightPixel,const bool &multiply) const
     red=qMin(255,red/divider*(seen/255)/255);
     green=qMin(255,green/divider*(seen/255)/255);
     blue=qMin(255,blue/divider*(seen/255)/255);
-    if(multiply)
-        return qRgb(red,green,blue);
-    const int darkest=qMin(red,qMin(green,blue));
-    return qRgba(red-darkest,green-darkest,blue-darkest,255-darkest);
+    return qRgb(red,green,blue);
 }
 
 //mean of the 2*radius+1 pixels around each one, nothing outside of the line
@@ -297,31 +329,31 @@ void NightFilter::drawLight(const std::vector<MapLights> &maps)
     }
 }
 
-//no mask without light: a plain colour is cheaper
-void NightFilter::drawMask(const bool &multiply,const qreal &zoom)
+//one pixel without light
+void NightFilter::drawMask(const qreal &zoom)
 {
     maskColor=color;
     maskZoom=zoom;
     if(light.isNull())
     {
-        mask=QPixmap();
+        mask=QImage(1,1,QImage::Format_RGB32);
+        mask.setPixel(0,0,ground(0));
         return;
     }
-    QImage image(light.size(),QImage::Format_ARGB32_Premultiplied);
+    mask=QImage(light.size(),QImage::Format_RGB32);
     int y=0;
-    while(y<image.height())
+    while(y<mask.height())
     {
         const QRgb * const lightLine=reinterpret_cast<const QRgb *>(light.constScanLine(y));
-        QRgb * const line=reinterpret_cast<QRgb *>(image.scanLine(y));
+        QRgb * const line=reinterpret_cast<QRgb *>(mask.scanLine(y));
         int x=0;
-        while(x<image.width())
+        while(x<mask.width())
         {
-            line[x]=ground(lightLine[x],multiply);
+            line[x]=ground(lightLine[x]);
             x++;
         }
         y++;
     }
     if(zoom>0)
-        image=image.scaled((QSizeF(area.size())*zoom).toSize(),Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
-    mask=QPixmap::fromImage(image);
+        mask=mask.scaled((QSizeF(area.size())*zoom).toSize(),Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
 }
