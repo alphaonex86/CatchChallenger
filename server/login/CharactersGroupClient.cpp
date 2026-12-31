@@ -105,17 +105,7 @@ void CharactersGroupForLogin::character_list_object()
                         ok=true;
                     }
                     else
-                    {
-                        if(databaseSkinId>=(uint32_t)DictionaryLogin::dictionary_skin_database_to_internal.size())//out of range
-                        {
-                            std::cerr << "character return skin out of range: " << sanitizeUtf8String(databaseBaseCommon->value(2)) << " for " << character_id << " fixed by 0" << std::endl;
-                            tempRawData[tempRawDataSize]=0;
-                            ok=true;
-                        }
-                        //else all is good
-                        else
-                            tempRawData[tempRawDataSize]=DictionaryLogin::dictionary_skin_database_to_internal.at(databaseSkinId);
-                    }
+                        tempRawData[tempRawDataSize]=DictionaryLogin::skinIdOrFirst(databaseSkinId);
                     tempRawDataSize+=1;
                 }
 

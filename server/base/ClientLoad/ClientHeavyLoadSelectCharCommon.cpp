@@ -284,15 +284,7 @@ void Client::selectCharacter_return(const uint8_t &query_id,const uint32_t &char
         public_and_private_informations.public_informations.skinId=0;
     }
     else
-    {
-        if(skin_database_id<(uint32_t)DictionaryLogin::dictionary_skin_database_to_internal.size())
-            public_and_private_informations.public_informations.skinId=DictionaryLogin::dictionary_skin_database_to_internal.at(skin_database_id);
-        else
-        {
-            normalOutput("Skin not found, or out of the 255 first folder, default of the first by order alphabetic if have");
-            public_and_private_informations.public_informations.skinId=0;
-        }
-    }
+        public_and_private_informations.public_informations.skinId=DictionaryLogin::skinIdOrFirst(skin_database_id);
     const uint32_t &type=GlobalServerData::serverPrivateVariables.db_common->stringtouint32(GlobalServerData::serverPrivateVariables.db_common->value(3),&ok);
     if(!ok)
     {
@@ -317,11 +309,6 @@ void Client::selectCharacter_return(const uint8_t &query_id,const uint32_t &char
     }
 
     const uint8_t &starter=GlobalServerData::serverPrivateVariables.db_common->stringtouint8(GlobalServerData::serverPrivateVariables.db_common->value(9),&ok);
-    if(!ok)
-    {
-        characterSelectionIsWrong(query_id,0x04,"start from base selection");
-        return;
-    }
     #ifdef CATCHCHALLENGER_HARDENED
     if(CommonDatapack::commonDatapack.get_profileList().size()!=GlobalServerData::serverPrivateVariables.serverProfileInternalList.size())
     {
@@ -333,22 +320,12 @@ void Client::selectCharacter_return(const uint8_t &query_id,const uint32_t &char
         return;
     }
     #endif
-    if(starter>=DictionaryLogin::dictionary_starter_database_to_internal.size())
+    profileIndex=255;
+    if(ok && starter<DictionaryLogin::dictionary_starter_database_to_internal.size())
+        profileIndex=DictionaryLogin::dictionary_starter_database_to_internal.at(starter);
+    if(!fixProfileIndex())
     {
-        characterSelectionIsWrong(query_id,0x04,"starter "+std::to_string(starter)+
-                                  " >= DictionaryLogin::dictionary_starter_database_to_internal.size() "+std::to_string(DictionaryLogin::dictionary_starter_database_to_internal.size()));
-        return;
-    }
-    profileIndex=DictionaryLogin::dictionary_starter_database_to_internal.at(starter);
-    if(profileIndex>=CommonDatapack::commonDatapack.get_profileList().size())
-    {
-        errorOutput("profile index: "+std::to_string(profileIndex)+
-                    " out of range (profileList size: "+std::to_string(CommonDatapack::commonDatapack.get_profileList().size())+")");
-        return;
-    }
-    if(!GlobalServerData::serverPrivateVariables.serverProfileInternalList.at(profileIndex).valid)
-    {
-        characterSelectionIsWrong(query_id,0x04,"profile index: "+std::to_string(profileIndex)+" profil not valid");
+        characterSelectionIsWrong(query_id,0x04,"no valid start profile into the datapack");
         return;
     }
 

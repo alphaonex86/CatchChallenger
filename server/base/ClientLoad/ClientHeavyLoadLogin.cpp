@@ -877,20 +877,7 @@ uint32_t Client::character_list_return(char * data,const uint8_t &query_id)
                         ok=true;
                     }
                     else
-                    {
-                        if(skinIdTemp>=(uint32_t)DictionaryLogin::dictionary_skin_database_to_internal.size())
-                        {
-                            normalOutput("character return skin out of range: "+
-                                         GlobalServerData::serverPrivateVariables.db_common->value(5)+
-                                         " for "+
-                                         std::to_string(account_id_db)+
-                                         "fixed by 0");
-                            characterEntry.skinId=0;
-                            ok=true;
-                        }
-                        else
-                            characterEntry.skinId=DictionaryLogin::dictionary_skin_database_to_internal.at(skinIdTemp);
-                    }
+                        characterEntry.skinId=DictionaryLogin::skinIdOrFirst(skinIdTemp);
                     if(ok)
                         characterEntryList.push_back(characterEntry);
                 }

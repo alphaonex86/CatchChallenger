@@ -325,12 +325,14 @@ class Server:
                the server re-reads the edited XML instead of the stale cache.
     """
     def __init__(self, binary, run_dir, maincode="test", valgrind=False,
-                 every_body_is_root=False, start_override=None):
+                 every_body_is_root=False, start_override=None, database=None):
+        """database: folder copied as the database/ of the server before its start."""
         self.binary_src = binary
         self.run_dir = run_dir
         self.maincode = maincode
         self.valgrind = valgrind
         self.start_override = start_override
+        self.database = database
         # When True the server treats every connected player as root, which
         # unlocks the in-game admin chat commands (e.g. "/give"). Tests that need
         # to grant an owned item to reach a handler's positive branch enable this
@@ -362,6 +364,8 @@ class Server:
         os.symlink(dp, link)
         if self.start_override:
             self._apply_start_override()
+        if self.database:
+            shutil.copytree(self.database, os.path.join(rd, "database"))
         # server-properties.xml (maincode inside <content>, port + auto-create).
         with open(os.path.join(rd, "server-properties.xml"), "w") as f:
             f.write(_SERVER_PROPERTIES.format(

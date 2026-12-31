@@ -88,6 +88,15 @@ public:
     void parseServerPart(CcDbInputBuffer& buf);
     void saveCharacterFiles() const;
     bool loadCharacterServerFile();
+private:
+    static CATCHCHALLENGER_TYPE_MAPID mapIndexFromDatabase(const CATCHCHALLENGER_TYPE_MAPID &databaseId,const uint8_t &x,const uint8_t &y);
+    static void parsePosition(CcDbInputBuffer& buf,PlayerOnMap &position);
+    void usePlayerPositionIfNotFound(PlayerOnMap &position) const;
+    //what another datapack could have written into the character
+    static bool monsterIsIntoDatapack(const PlayerMonster &monster);
+    void dropMonstersNotIntoDatapack(std::vector<PlayerMonster> &monsters) const;
+    void dropContentNotIntoDatapack();
+public:
     #endif
     #endif
     friend class BaseServer;
@@ -763,6 +772,8 @@ private:
     #endif
     void characterSelectionIsWrong(const uint8_t &query_id,const uint8_t &returnCode,const std::string &debugMessage);
     bool registerCharacterId_db(const uint8_t &query_id,const uint32_t &characterId);
+    //the profile of the character is no longer into the datapack: use the first valid one, false if none
+    bool fixProfileIndex();
     void unregisterCharacterId_db();
     //load linked data (like item, quests, ...)
     //void loadLinkedData();

@@ -762,6 +762,21 @@ bool Client::characterConnected_db(const uint32_t &characterId_db)
     return GlobalServerData::serverPrivateVariables.playerById_db.find(characterId_db)!=GlobalServerData::serverPrivateVariables.playerById_db.cend();
 }
 
+bool Client::fixProfileIndex()
+{
+    const std::vector<ServerProfileInternal> &profiles=GlobalServerData::serverPrivateVariables.serverProfileInternalList;
+    if(profileIndex<profiles.size() && profiles.at(profileIndex).valid)
+        return true;
+    unsigned int index=0;
+    while(index<profiles.size() && !profiles.at(index).valid)
+        index++;
+    if(index>=profiles.size())
+        return false;
+    normalOutput("The start profile of the character is not into the datapack, replaced by the first one");
+    profileIndex=static_cast<uint8_t>(index);
+    return true;
+}
+
 //false (and the client refused with 0x03) when the character is already selecting or on this server
 bool Client::registerCharacterId_db(const uint8_t &query_id,const uint32_t &characterId)
 {
@@ -1087,107 +1102,153 @@ void Client::parse(CcDbInputBuffer& buf) {
         queryIdPoolPush(i);
     //botFight and isInCityCapture are runtime-only and not serialised
 
-    uint8_t value=0;
-    CATCHCHALLENGER_TYPE_MAPID map_file_database_id=0;
-    CATCHCHALLENGER_TYPE_MAPID rescue_map_file_database_id=0;
-    CATCHCHALLENGER_TYPE_MAPID unvalidated_rescue_map_file_database_id=0;
-    buf >> map_file_database_id >> map_entry.x >> map_entry.y >> value;
-    map_entry.orientation=(Orientation)value;
-    buf >> rescue_map_file_database_id >> rescue.x >> rescue.y >> value;
-    rescue.orientation=(Orientation)value;
-    buf >> unvalidated_rescue_map_file_database_id >> unvalidated_rescue.x >> unvalidated_rescue.y >> value;
-    unvalidated_rescue.orientation=(Orientation)value;
-
-    // Stale-cache rejection: when a player blob was serialised under one
-    // mainDatapackCode and the server now runs with a different one, the
-    // saved map_file_database_id can be out of range, or the dictionary
-    // entry maps to the 65535 "no-map" sentinel. Original code aborted
-    // the WHOLE server on this; that's still the wrong reaction (one bad
-    // cache should not down the entire game), but resetting the field
-    // to 0 is also wrong — index 0 has no inherent guarantee of pointing
-    // at a real map, and on an empty dictionary there is no valid index
-    // at all. Instead: surface the failure on stderr (so the test
-    // harness's dump_server_output picks it up) and disconnect just
-    // THIS client. The next connection from the same player can succeed
-    // once the cache is regenerated against the current mainDatapackCode.
-    // Bound checks remain — they are the only thing protecting the
-    // .at() calls below from undefined behaviour.
-    const size_t _dict_size=DictionaryServer::dictionary_map_database_to_internal.size();
-    if(_dict_size==0)
-    {
-        std::cerr << "dictionary_map_database_to_internal is empty, kicking client at "
-                  << __FILE__ << ":" << __LINE__ << std::endl;
-        disconnectClient();
-        return;
-    }
-    if(map_file_database_id>=_dict_size)
-    {
-        std::cerr << "map_file_database_id (" << map_file_database_id
-                  << ") out of range (size=" << _dict_size << "), kicking client at "
-                  << __FILE__ << ":" << __LINE__ << std::endl;
-        disconnectClient();
-        return;
-    }
-    map_entry.mapIndex=DictionaryServer::dictionary_map_database_to_internal.at(map_file_database_id);
-    if(map_entry.mapIndex>=MapVisibilityAlgorithm::flat_map_list.size())
-    {
-        std::cerr << "map_entry.mapIndex out of range vs flat_map_list.size() (stale cache for current mainDatapackCode), kicking client at "
-                  << __FILE__ << ":" << __LINE__ << std::endl;
-        disconnectClient();
-        return;
-    }
-    if(rescue_map_file_database_id>=_dict_size)
-    {
-        std::cerr << "rescue_map_file_database_id (" << rescue_map_file_database_id
-                  << ") out of range (size=" << _dict_size << "), kicking client at "
-                  << __FILE__ << ":" << __LINE__ << std::endl;
-        disconnectClient();
-        return;
-    }
-    rescue.mapIndex=DictionaryServer::dictionary_map_database_to_internal.at(rescue_map_file_database_id);
-    if(rescue.mapIndex>=MapVisibilityAlgorithm::flat_map_list.size())
-    {
-        std::cerr << "rescue.mapIndex out of range vs flat_map_list.size() (stale cache for current mainDatapackCode), kicking client at "
-                  << __FILE__ << ":" << __LINE__ << std::endl;
-        disconnectClient();
-        return;
-    }
-    if(unvalidated_rescue_map_file_database_id>=_dict_size)
-    {
-        std::cerr << "unvalidated_rescue_map_file_database_id (" << unvalidated_rescue_map_file_database_id
-                  << ") out of range (size=" << _dict_size << "), kicking client at "
-                  << __FILE__ << ":" << __LINE__ << std::endl;
-        disconnectClient();
-        return;
-    }
-    unvalidated_rescue.mapIndex=DictionaryServer::dictionary_map_database_to_internal.at(unvalidated_rescue_map_file_database_id);
-    if(unvalidated_rescue.mapIndex>=MapVisibilityAlgorithm::flat_map_list.size())
-    {
-        std::cerr << "unvalidated_rescue.mapIndex out of range vs flat_map_list.size() (stale cache for current mainDatapackCode), kicking client at "
-                  << __FILE__ << ":" << __LINE__ << std::endl;
-        disconnectClient();
-        return;
-    }
-
+    parsePosition(buf,map_entry);
+    parsePosition(buf,rescue);
+    parsePosition(buf,unvalidated_rescue);
     CATCHCHALLENGER_TYPE_MAPID map_id=0;
     uint8_t temp_direction=0;
     buf >> map_id >> x >> y >> temp_direction;
     last_direction=(Direction)temp_direction;
-    if(map_id>=_dict_size)
+    mapIndex=mapIndexFromDatabase(map_id,x,y);
+
+    dropContentNotIntoDatapack();
+    if(!fixProfileIndex())
     {
-        std::cerr << "map_id (" << map_id
-                  << ") out of range (size=" << _dict_size << "), kicking client at "
-                  << __FILE__ << ":" << __LINE__ << std::endl;
-        disconnectClient();
+        mapIndex=65535;//no start point: refused by selectCharacter_return()
         return;
     }
-    mapIndex=DictionaryServer::dictionary_map_database_to_internal.at(map_id);
-    if(mapIndex>=MapVisibilityAlgorithm::flat_map_list.size())
+    if(mapIndex==65535 && GlobalServerData::serverSettings.teleportIfMapNotFoundOrOutOfMap)
     {
-        std::cerr << "mapIndex out of range vs flat_map_list.size() (stale cache for current mainDatapackCode), kicking client at "
-                  << __FILE__ << ":" << __LINE__ << std::endl;
-        disconnectClient();
-        return;
+        const ServerProfileInternal &profile=GlobalServerData::serverPrivateVariables.serverProfileInternalList.at(profileIndex);
+        normalOutput("The map of the character is not into the datapack, go to the start point");
+        mapIndex=profile.mapIndex;
+        x=profile.x;
+        y=profile.y;
+        last_direction=static_cast<Direction>(profile.orientation);
+    }
+    usePlayerPositionIfNotFound(map_entry);
+    usePlayerPositionIfNotFound(rescue);
+    usePlayerPositionIfNotFound(unvalidated_rescue);
+}
+
+//65535 if this cell is not into the datapack (another mainDatapackCode, map changed)
+CATCHCHALLENGER_TYPE_MAPID Client::mapIndexFromDatabase(const CATCHCHALLENGER_TYPE_MAPID &databaseId,const uint8_t &x,const uint8_t &y)
+{
+    if(databaseId>=DictionaryServer::dictionary_map_database_to_internal.size())
+        return 65535;
+    const CATCHCHALLENGER_TYPE_MAPID index=DictionaryServer::dictionary_map_database_to_internal.at(databaseId);
+    if(index>=MapVisibilityAlgorithm::flat_map_list.size())
+        return 65535;
+    const MapVisibilityAlgorithm &map=MapVisibilityAlgorithm::flat_map_list.at(index);
+    if(x>=map.width || y>=map.height || !MoveOnTheMap::isWalkable(map,x,y))
+        return 65535;
+    return index;
+}
+
+void Client::parsePosition(CcDbInputBuffer& buf,PlayerOnMap &position)
+{
+    CATCHCHALLENGER_TYPE_MAPID databaseId=0;
+    uint8_t orientation=0;
+    buf >> databaseId >> position.x >> position.y >> orientation;
+    position.orientation=static_cast<Orientation>(orientation);
+    position.mapIndex=mapIndexFromDatabase(databaseId,position.x,position.y);
+}
+
+void Client::usePlayerPositionIfNotFound(PlayerOnMap &position) const
+{
+    if(position.mapIndex==65535)
+    {
+        position.mapIndex=mapIndex;
+        position.x=x;
+        position.y=y;
+        position.orientation=Orientation_bottom;
+    }
+}
+
+//same rules as loadMonsters_DatabaseReturn_to_PlayerMonster(), the character can come from another datapack
+bool Client::monsterIsIntoDatapack(const PlayerMonster &monster)
+{
+    const CommonDatapack &datapack=CommonDatapack::commonDatapack;
+    if(!datapack.has_monster(monster.monster) || monster.level<1 || monster.level>CATCHCHALLENGER_MONSTER_LEVEL_MAX ||
+            monster.level>datapack.get_levelToXp(datapack.get_monster(monster.monster)).size())
+        return false;
+    unsigned int index=0;
+    while(index<monster.skills.size())
+    {
+        const PlayerMonster::PlayerSkill &skill=monster.skills.at(index);
+        if(!datapack.has_monsterSkill(skill.skill) || skill.level<1 || skill.level>datapack.get_monsterSkill(skill.skill).level.size())
+            return false;
+        index++;
+    }
+    return true;
+}
+
+void Client::dropMonstersNotIntoDatapack(std::vector<PlayerMonster> &monsters) const
+{
+    const CommonDatapack &datapack=CommonDatapack::commonDatapack;
+    unsigned int index=0;
+    while(index<monsters.size())
+    {
+        PlayerMonster &monster=monsters.at(index);
+        if(!monsterIsIntoDatapack(monster))
+        {
+            normalOutput("monster "+std::to_string(monster.monster)+" is not into the datapack, dropped");
+            monsters.erase(monsters.begin()+index);
+        }
+        else
+        {
+            unsigned int buffIndex=0;
+            while(buffIndex<monster.buffs.size())
+            {
+                const PlayerBuff &buff=monster.buffs.at(buffIndex);
+                if(!datapack.has_monsterBuff(buff.buff) || buff.level<1 || buff.level>datapack.get_monsterBuff(buff.buff).level.size())
+                    monster.buffs.erase(monster.buffs.begin()+buffIndex);
+                else
+                    buffIndex++;
+            }
+            const uint32_t maxHp=CommonFightEngine::getStat(datapack.get_monster(monster.monster),monster.level).hp;
+            if(monster.hp>maxHp)
+                monster.hp=maxHp;
+            index++;
+        }
+    }
+}
+
+void Client::dropContentNotIntoDatapack()
+{
+    const CommonDatapack &datapack=CommonDatapack::commonDatapack;
+    if(public_and_private_informations.public_informations.skinId>=GlobalServerData::serverPrivateVariables.skinList.size())
+        public_and_private_informations.public_informations.skinId=0;
+    dropMonstersNotIntoDatapack(public_and_private_informations.monsters);
+    dropMonstersNotIntoDatapack(public_and_private_informations.warehouse_monsters);
+    std::map<CATCHCHALLENGER_TYPE_ITEM,CATCHCHALLENGER_TYPE_ITEM_QUANTITY>::iterator item=public_and_private_informations.items.begin();
+    while(item!=public_and_private_informations.items.end())
+    {
+        if(datapack.has_item(item->first))
+            ++item;
+        else
+        {
+            normalOutput("item "+std::to_string(item->first)+" is not into the datapack, dropped");
+            item=public_and_private_informations.items.erase(item);
+        }
+    }
+    std::map<uint8_t,PlayerReputation>::iterator reputation=public_and_private_informations.reputation.begin();
+    while(reputation!=public_and_private_informations.reputation.end())
+    {
+        bool found=reputation->first<datapack.get_reputation().size();
+        if(found)
+        {
+            const Reputation &rule=datapack.get_reputation().at(reputation->first);
+            const int level=reputation->second.level;
+            if(level>=0)
+                found=static_cast<unsigned int>(level)<rule.reputation_positive.size();
+            else
+                found=static_cast<unsigned int>(-level)<=rule.reputation_negative.size();
+        }
+        if(found)
+            ++reputation;
+        else
+            reputation=public_and_private_informations.reputation.erase(reputation);
     }
 }
 
@@ -1221,20 +1282,37 @@ void Client::parseServerPart(CcDbInputBuffer& buf) {
         uint32_t db_id=0;
         Player_private_and_public_informations_Map value;
         buf >> db_id >> value;
-        if(db_id>=DictionaryServer::dictionary_map_database_to_internal.size())
+        CATCHCHALLENGER_TYPE_MAPID internalId=65535;
+        if(db_id<DictionaryServer::dictionary_map_database_to_internal.size())
+            internalId=DictionaryServer::dictionary_map_database_to_internal.at(db_id);
+        if(internalId<MapVisibilityAlgorithm::flat_map_list.size())
         {
-            std::cerr << "parseServerPart mapData db_id out of range " << __FILE__ << ":" << __LINE__ << std::endl;
-            abort();
+            std::map<std::pair<COORD_TYPE,COORD_TYPE>,PlayerPlant>::iterator plant=value.plants.begin();
+            while(plant!=value.plants.end())
+            {
+                if(CommonDatapack::commonDatapack.has_plant(plant->second.plant))
+                    ++plant;
+                else
+                    plant=value.plants.erase(plant);
+            }
+            mapData[internalId]=std::move(value);
         }
-        const CATCHCHALLENGER_TYPE_MAPID internalId=DictionaryServer::dictionary_map_database_to_internal.at(db_id);
-        if(internalId>=MapVisibilityAlgorithm::flat_map_list.size())
-        {
-            std::cerr << "parseServerPart mapData internalId out of range vs flat_map_list.size(), stale mainDatapackCode? " << __FILE__ << ":" << __LINE__ << std::endl;
-            abort();
-        }
-        mapData[internalId]=std::move(value);
+        else
+            normalOutput("map "+std::to_string(db_id)+" of the character is not into the datapack, its progress is dropped");
     }
     buf >> public_and_private_informations.quests;
+    std::map<CATCHCHALLENGER_TYPE_QUEST,PlayerQuest>::iterator quest=public_and_private_informations.quests.begin();
+    while(quest!=public_and_private_informations.quests.end())
+    {
+        if(CommonDatapackServerSpec::commonDatapackServerSpec.has_quest(quest->first) &&
+                quest->second.step<=CommonDatapackServerSpec::commonDatapackServerSpec.get_quest(quest->first).steps.size())
+            ++quest;
+        else
+        {
+            questsDrop.erase(static_cast<uint8_t>(quest->first));
+            quest=public_and_private_informations.quests.erase(quest);
+        }
+    }
 }
 
 void Client::saveCharacterFiles() const {
