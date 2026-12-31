@@ -65,7 +65,7 @@ static void botFightRay(const QString &lookAt,const int &x,const int &y,
 
 //Returns the facing to use for this trainer and reserves its cells. The wanted facing is
 //tried first so an unconstrained map keeps the layout it had; the fallbacks are walked in
-//a fixed order so the whole generation stays reproducible.
+//a fixed order so the whole generation stays reproducible. Empty when no facing is free.
 static QString claimBotFightLookAt(const QString &wanted,const int &x,const int &y,
                                    const int &width,const int &height,
                                    std::set<std::pair<int,int> > &claimed)
@@ -106,20 +106,22 @@ static QString claimBotFightLookAt(const QString &wanted,const int &x,const int 
         }
         index++;
     }
-    //boxed in on the four sides: keep the wanted facing, the engine will drop the
-    //overlapping cells. Reported so a settings change that packs trainers too tightly
-    //does not go unnoticed.
-    std::cerr << "trainer at " << x << "," << y
-              << " has no free line of sight in any direction, its fight will partially overlap"
-              << std::endl;
-    botFightRay(wanted,x,y,width,height,cells);
-    index=0;
-    while(index<cells.size())
+    return QString();
+}
+
+//the repairs run after the trainers are placed: one may end inside a wall
+static bool botCellIsFree(const Tiled::Map &worldMap,const int &x,const int &y)
+{
+    int layerIndex=0;
+    while(layerIndex<worldMap.layerCount())
     {
-        claimed.insert(cells.at(index));
-        index++;
+        const Tiled::Layer * const layer=worldMap.layerAt(layerIndex);
+        if(layer->isTileLayer() && (layer->name()=="Collisions" || layer->name()=="WalkBehind"))
+            if(static_cast<const Tiled::TileLayer *>(layer)->cellAt(x,y).tile()!=NULL)
+                return false;
+        layerIndex++;
     }
-    return wanted;
+    return true;
 }
 
 unsigned int ** LoadMapAll::roadData = NULL;
@@ -589,31 +591,34 @@ bool LoadMapAll::writeCaveInterior(Tiled::Map &worldMap,
                         && colliLayer->cellAt(x0+lx,y0+ly).tile()==NULL
                         && usedBotCells.find(std::pair<int,int>(lx,ly))==usedBotCells.cend())
                 {
-                    usedBotCells.insert(std::pair<int,int>(lx,ly));
-                    Tiled::MapObject *bot=new Tiled::MapObject("","bot",
-                        QPointF((x0+lx)*worldMap.tileWidth(),(y0+ly+1)*worldMap.tileHeight()),
-                        QSizeF(worldMap.tileWidth(),worldMap.tileHeight()));
-                    bot->setProperty("id",QString::number(localBotId));
                     //same one-fight-per-cell rule as on the roads, see claimBotFightLookAt
                     const QString lookAt=claimBotFightLookAt(QString::fromLatin1(lookDirs[customRand("cave-trainer-look")%4]),
                                                              lx,ly,(int)singleMapWidth,(int)singleMapHeight,
                                                              claimedFightCells);
-                    bot->setProperty("lookAt",lookAt);
-                    bot->setProperty("skin",QString::fromStdString(setting.botSkins.at(customRand("cave-trainer-skin")%setting.botSkins.size())));
-                    Tiled::Cell botCell;
-                    botCell.setTile(invisibleTileset->tileAt(0));
-                    bot->setCell(botCell);
-                    objectGroup->addObject(bot);
-                    levelBotObjects.push_back(bot);
-                    uint8_t botLevel=roadIndex.level;
-                    if((unsigned int)botLevel+2*level<=100)
-                        botLevel=botLevel+2*level;
-                    botXml+=botStepXml(localBotId,BotKind_fight,std::to_string(localBotId),
-                                       bot->property("lookAt").toString(),setting,
-                                       roadIndex.roadMonsters,botLevel,
-                                       std::string(),std::vector<std::string>());
-                    localBotId++;
-                    placed++;
+                    if(!lookAt.isEmpty())
+                    {
+                        usedBotCells.insert(std::pair<int,int>(lx,ly));
+                        Tiled::MapObject *bot=new Tiled::MapObject("","bot",
+                            QPointF((x0+lx)*worldMap.tileWidth(),(y0+ly+1)*worldMap.tileHeight()),
+                            QSizeF(worldMap.tileWidth(),worldMap.tileHeight()));
+                        bot->setProperty("id",QString::number(localBotId));
+                        bot->setProperty("lookAt",lookAt);
+                        bot->setProperty("skin",QString::fromStdString(setting.botSkins.at(customRand("cave-trainer-skin")%setting.botSkins.size())));
+                        Tiled::Cell botCell;
+                        botCell.setTile(invisibleTileset->tileAt(0));
+                        bot->setCell(botCell);
+                        objectGroup->addObject(bot);
+                        levelBotObjects.push_back(bot);
+                        uint8_t botLevel=roadIndex.level;
+                        if((unsigned int)botLevel+2*level<=100)
+                            botLevel=botLevel+2*level;
+                        botXml+=botStepXml(localBotId,BotKind_fight,std::to_string(localBotId),
+                                           bot->property("lookAt").toString(),setting,
+                                           roadIndex.roadMonsters,botLevel,
+                                           std::string(),std::vector<std::string>());
+                        localBotId++;
+                        placed++;
+                    }
                 }
             }
         }
@@ -4187,6 +4192,7 @@ QString LoadMapAll::emitRoadBotsForChunk(Tiled::Map &worldMap,
     const unsigned int y1=y0+singleMapHeight;
     const QList<Tiled::MapObject*> &objects=objectLayer->objects();
     std::set<std::pair<int,int> > claimedFightCells;
+    std::vector<Tiled::MapObject*> droppedBots;
     unsigned int localBotId=1;
     unsigned int index=0;
     while(index<(unsigned int)objects.size())
@@ -4202,22 +4208,40 @@ QString LoadMapAll::emitRoadBotsForChunk(Tiled::Map &worldMap,
             if(tileX>=x0 && tileX<x1 && tileY>=y0 && tileY<y1)
             {
                 Tiled::Properties properties=object->properties();
-                properties.remove("file");//dead engine property
-                properties["id"]=QString::number(localBotId);
                 //the trigger cells are map-local, like CommonMap::botsFightTrigger
-                const QString lookAt=claimBotFightLookAt(properties.value("lookAt").toString(),
-                                                         (int)(tileX-x0),(int)(tileY-y0),
-                                                         (int)singleMapWidth,(int)singleMapHeight,
-                                                         claimedFightCells);
-                properties["lookAt"]=lookAt;
-                object->setProperties(properties);
-                out+=botStepXml(localBotId,BotKind_fight,std::to_string(localBotId),
-                                lookAt,setting,
-                                roadIndex.roadMonsters,roadIndex.level,
-                                std::string(),std::vector<std::string>());
-                localBotId++;
+                QString lookAt;
+                if(botCellIsFree(worldMap,(int)tileX,(int)tileY))
+                    lookAt=claimBotFightLookAt(properties.value("lookAt").toString(),
+                                               (int)(tileX-x0),(int)(tileY-y0),
+                                               (int)singleMapWidth,(int)singleMapHeight,
+                                               claimedFightCells);
+                if(lookAt.isEmpty())
+                {
+                    std::cerr << "trainer dropped at " << tileX << "," << tileY
+                              << ": walled in or no free line of sight" << std::endl;
+                    droppedBots.push_back(object);
+                }
+                else
+                {
+                    properties.remove("file");//dead engine property
+                    properties["id"]=QString::number(localBotId);
+                    properties["lookAt"]=lookAt;
+                    object->setProperties(properties);
+                    out+=botStepXml(localBotId,BotKind_fight,std::to_string(localBotId),
+                                    lookAt,setting,
+                                    roadIndex.roadMonsters,roadIndex.level,
+                                    std::string(),std::vector<std::string>());
+                    localBotId++;
+                }
             }
         }
+        index++;
+    }
+    index=0;
+    while(index<droppedBots.size())
+    {
+        objectLayer->removeObject(droppedBots.at(index));
+        delete droppedBots.at(index);
         index++;
     }
     return out;

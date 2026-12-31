@@ -213,6 +213,21 @@ MAP_GENERATOR_RUNS = [("map generator selftest", ["--selftest"]),
                       ("map generator fuzz", ["--fuzz", "24", "1"])]
 
 
+def check_fuzz_worlds(fuzz_dir):
+    """Errors check-generated.py sees in the last world left in each fuzz slot."""
+    worlds = [os.path.join(fuzz_dir, slot, "dest") for slot in sorted(os.listdir(fuzz_dir)) if slot.isdigit()]
+    if not worlds:
+        return ["no world left in " + fuzz_dir]
+    bad = []
+    for world in worlds:
+        r = subprocess.run([sys.executable, "-B", "check-generated.py", world], cwd=MAP_GENERATOR_DIR,
+                           capture_output=True, text=True, timeout=600)
+        if r.returncode != 0:
+            bad.append(f"{world}: rc={r.returncode}")
+            bad += [l for l in (r.stdout + r.stderr).splitlines() if l.startswith("ERROR")][:4]
+    return bad
+
+
 def test_map_generator_runs(failed_cases):
     """The checks built in the generator (MAPGEN_SELFTEST) and 24 whole worlds of
     different sizes and settings, each one refused by its own guards when broken."""
@@ -232,10 +247,14 @@ def test_map_generator_runs(failed_cases):
             log_fail(name, "timeout after 600s")
             continue
         lines = (r.stdout + r.stderr).strip().splitlines()
-        if r.returncode == 0:
+        bad = []
+        if r.returncode != 0:
+            bad = [l for l in lines if l.startswith("[FAIL]")][:8] or lines[-3:]
+        elif "--fuzz" in args:
+            bad = check_fuzz_worlds(os.path.join(build_dir, "fuzz"))
+        if r.returncode == 0 and not bad:
             log_pass(name, lines[-1] if lines else "")
         else:
-            bad = [l for l in lines if l.startswith("[FAIL]")][:8] or lines[-3:]
             log_fail(name, f"rc={r.returncode}" + "".join("\n    " + l for l in bad))
 
 

@@ -147,7 +147,9 @@ def render(tmx_path, wanted_layers=None, grid=False, region=None):
     tile_cache = {}
 
     # tile layers in file order, WalkBehind (above the player) drawn last
-    layers = [layer for layer in root.iter("layer")]
+    # "Lights" is only the light of the night, never drawn (root CLAUDE.md)
+    layers = [layer for layer in root.iter("layer")
+              if layer.get("name") != "Lights" or "Lights" in (wanted_layers or ())]
     layers.sort(key=lambda layer: layer.get("name") == "WalkBehind")
     for layer in layers:
         name = layer.get("name")
