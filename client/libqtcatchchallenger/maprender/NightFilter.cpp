@@ -9,6 +9,7 @@
 #define AREA_MARGIN 64//the view moves this far before the light is drawn again
 #define AREA_ALIGN 16
 #define DOOR_RADIUS 44
+#define LIGHT_TINT 2//how much the ground takes the colour of the light
 #define COLOR_BLUR_RADIUS 2
 #define BLUR_SCALE 4//the blur of the strength is done on a smaller picture
 #define BLUR_RADIUS_MAX 4//1, 2, 4: strong close to the tile, weak far from it
@@ -266,8 +267,8 @@ void NightFilter::drawLight(const std::vector<MapLights> &maps)
     {
         const QPoint &door=doors.at(index);
         QRadialGradient lamp(door,DOOR_RADIUS);
-        lamp.setColorAt(0.0,QColor(255,200,90,255));
-        lamp.setColorAt(0.4,QColor(255,200,90,190));
+        lamp.setColorAt(0.0,QColor(255,200,90,190));
+        lamp.setColorAt(0.4,QColor(255,200,90,140));
         lamp.setColorAt(1.0,QColor(255,200,90,0));
         painter.fillRect(QRect(door.x()-DOOR_RADIUS,door.y()-DOOR_RADIUS,DOOR_RADIUS*2,DOOR_RADIUS*2),lamp);
         index++;
@@ -291,7 +292,7 @@ void NightFilter::drawMask()
         painter.drawImage(0,0,light);
         //the darker the night, the more the light is seen
         painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
-        painter.setOpacity(color.alphaF());
+        painter.setOpacity(qMin<qreal>(1.0,color.alphaF()*LIGHT_TINT));
         painter.drawImage(0,0,light);
     }
     mask=QPixmap::fromImage(image);

@@ -15,6 +15,7 @@
  *   - KO detection + dropKOOtherMonster + healAllMonsters
  *   - addPlayerMonster + moveUp/moveDown + removeMonsterByPosition
  *   - static helpers: getStat, generateWildSkill
+ *   - wild monsters of the day and of the night, from a map file
  *
  * Each scenario prints a single PASS/FAIL line; the python wrapper
  * (test/testingfight.py) parses these lines and reports back to the
@@ -23,9 +24,11 @@
 #include "MockFightEngine.hpp"
 #include "../../general/base/CommonDatapack.hpp"
 #include "../../general/base/GeneralStructures.hpp"
+#include "../../general/base/Map_loader.hpp"
 #include "../../general/base/fight/CommonFightEngine.hpp"
 #include "../../general/base/fight/CommonFightEngineBase.hpp"
 
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -448,6 +451,85 @@ static void test_static_helpers(int monsterId)
            "skill_count="+std::to_string(skills.size()));
 }
 
+// id of the wild monster met by walking on 0,0, 0 without fight
+static int wildMonsterAt(const CommonMap &map, const PlayerMonster &fighter, const std::vector<uint8_t> &events)
+{
+    MockFightEngine eng;
+    eng.get_public_and_private_informations().monsters.push_back(fighter);
+    eng.mockPushSeeds(std::vector<uint8_t>(64,1));
+    eng.mockSetStepFight(1);
+    const std::map<CATCHCHALLENGER_TYPE_ITEM,CATCHCHALLENGER_TYPE_ITEM_QUANTITY> items;
+    if(!eng.generateWildFightIfCollision(map,0,0,items,events))
+        return 0;
+    return eng.getOtherMonster()->monster;
+}
+
+// A map of 2x2 tiles through the real loader: the monsters of the night by night only, those of
+// the day by night too when the map has none for the night.
+static void test_wild_by_night(const std::string &type, const std::string &layer, bool nightDefined, int dayMonster, int nightMonster)
+{
+    const std::string name="wildByNight."+type+(nightDefined ? ".defined" : ".absent");
+    const std::vector<Event> &events=CommonDatapack::commonDatapack.get_events();
+    std::vector<uint8_t> day(events.size(),0),night(events.size(),0);
+    bool found=false;
+    unsigned int index=0;
+    while(index<events.size())
+    {
+        unsigned int value=0;
+        while(value<events.at(index).values.size())
+        {
+            if(events.at(index).name=="day" && events.at(index).values.at(value)=="night")
+            {
+                night[index]=static_cast<uint8_t>(value);
+                found=true;
+            }
+            value++;
+        }
+        index++;
+    }
+    PlayerMonster fighter;
+    if(!found || day==night || !makePlayerMonster(fighter,(CATCHCHALLENGER_TYPE_MONSTER)dayMonster,5))
+    {
+        report(name,false,"no night into the datapack or no monster");
+        return;
+    }
+    const std::string tiles="\"><data encoding=\"base64\" compression=\"zlib\">eJxjZGBgYETCAAA4AAU=</data></layer>";
+    std::ofstream tmx(name+".tmx");
+    tmx << "<map width=\"2\" height=\"2\" tilewidth=\"16\" tileheight=\"16\"><layer name=\"Walkable" << tiles;
+    if(!layer.empty())
+        tmx << "<layer name=\"" << layer << tiles;
+    tmx << "</map>";
+    tmx.close();
+    std::ofstream xml(name+".xml");
+    xml << "<map><" << type << "><monster luck=\"100\" level=\"5\" id=\"" << dayMonster << "\"/></" << type << ">";
+    if(nightDefined)
+        xml << "<" << type << "Night><monster luck=\"100\" level=\"5\" id=\"" << nightMonster << "\"/></" << type << "Night>";
+    xml << "</map>";
+    xml.close();
+    if(!tmx || !xml)
+    {
+        report(name,false,"map not written");
+        return;
+    }
+    Map_loader loader;
+    CommonMap map;
+    if(!loader.tryLoadMap(name+".tmx",map,true))
+    {
+        report(name,false,loader.errorString());
+        return;
+    }
+    map.width=loader.map_to_send.width;
+    map.height=loader.map_to_send.height;
+    map.flat_simplified_map=loader.map_to_send.flat_simplified_map;
+    loader.moveBaseMapData(map);
+    const int byDay=wildMonsterAt(map,fighter,day);
+    const int byNight=wildMonsterAt(map,fighter,night);
+    const int expected=nightDefined ? nightMonster : dayMonster;
+    report(name,byDay==dayMonster && byNight==expected,
+           "day "+std::to_string(byDay)+" night "+std::to_string(byNight)+
+           " expected "+std::to_string(dayMonster)+" "+std::to_string(expected));
+}
+
 int main(int argc, char *argv[])
 {
     if(argc<2)
@@ -501,6 +583,13 @@ int main(int argc, char *argv[])
     test_heal_all_monsters(monsterId);
     test_add_move_remove_monsters(monsterId);
     test_static_helpers(monsterId);
+    int nightMonster=monsterId+1;
+    while(nightMonster<=CommonDatapack::commonDatapack.get_monstersMaxId() && !CommonDatapack::commonDatapack.has_monster(nightMonster))
+        nightMonster++;
+    test_wild_by_night("grass","Grass",true,monsterId,nightMonster);
+    test_wild_by_night("grass","Grass",false,monsterId,nightMonster);
+    test_wild_by_night("cave","",true,monsterId,nightMonster);
+    test_wild_by_night("cave","",false,monsterId,nightMonster);
 
     std::cout << "----" << std::endl;
     std::cout << "summary: " << g_pass << " passed, "

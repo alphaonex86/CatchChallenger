@@ -264,7 +264,7 @@ def look_at_the_night(client, problems):
     lava_day, lava_night = day.spot(LAVA_LIGHT), night.spot(LAVA_LIGHT)
     if lava_day[0] > lava_day[1]:
         problems.append(f"the Lights layer is seen by day: {lava_day}")
-    if lava_night[0] / lava_night[1] < 1.25 * lava_day[0] / lava_day[1]:
+    if lava_night[0] / lava_night[1] < 1.9 * lava_day[0] / lava_day[1]:
         problems.append(f"no red light on the lava: {lava_day} -> {lava_night}")
     water_day, water_night = day.spot(WATER_LIGHT), night.spot(WATER_LIGHT)
     if water_night[2] / water_day[2] < 1.25 * lava_night[2] / lava_day[2]:
