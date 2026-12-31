@@ -958,7 +958,11 @@ static void connectDoorFrontsToAvenue(AvenueLotState &lots, MapBrush::MapTemplat
         if(frontX>=0 && frontY>=0 && frontX<(int)lots.mapWidth && frontY<(int)lots.mapHeight)
         {
             const unsigned int cellCount=lots.scaleWidth*lots.scaleHeight;
-            const unsigned int startCell=(frontX/(int)lots.scale)+(frontY/(int)lots.scale)*lots.scaleWidth;
+            //steps drawn by the template: the way starts below them
+            int startY=frontY/(int)lots.scale;
+            while(startY<(int)lots.scaleHeight-1 && lots.map[frontX/(int)lots.scale+startY*(int)lots.scaleWidth]==5)
+                startY++;
+            const unsigned int startCell=(frontX/(int)lots.scale)+startY*lots.scaleWidth;
             std::vector<int> parent(cellCount,-2);//-2 unseen, -1 start
             std::vector<unsigned int> queue;
             parent[startCell]=-1;
@@ -1807,7 +1811,7 @@ std::vector<ZoneMarker*> placeZones(unsigned int* map, unsigned int w, unsigned 
             }
             const bool wanted=(unsigned int)(customRand("road-grass-crossing")%100)<setting.roadGrassCrossingPercent;
             if(crossing!=NULL && (wanted || !haveGrass))
-                crossing->type=3;
+                crossing->type=ROAD_GRASS_CROSSING_CODE;
         }
 
         delete [] validated;
@@ -2507,6 +2511,8 @@ void LoadMapAll::generateRoadContent(Tiled::Map &worldMap, const SettingsAll::Se
                         }
                     }
                 }
+                if(!isCity)
+                    shapeMountainRoad(worldMap,setting,x,y);
 
                 if(isCity){
                     City *city = NULL;
@@ -4515,6 +4521,40 @@ static bool footprintMatchTerrainRules(const std::vector<LoadMapAll::TerrainRule
     return false;
 }
 
+//the foot of a lamp beside a street of the town: a regular step, so both sides face each other
+static bool standsAlongStreet(const unsigned int * const map,const int mapWidth,const int mapHeight,
+                              const int footX,const int footY,const int height,
+                              const std::vector<std::pair<int,int> > &placed)
+{
+    static const int scale=2,step=8,grid=4;
+    static const int sideX[4]={-1,1,0,0};
+    const int sideY[4]={0,0,1,-height};
+    int side=0;
+    bool found=false;
+    while(side<4 && !found)
+    {
+        const int x=footX+sideX[side],y=footY+sideY[side];
+        if(x>=0 && y>=0 && x<mapWidth && y<mapHeight)
+            found=(map[x/scale+y/scale*(mapWidth/scale)]==CITY_AVENUE_CODE);
+        side++;
+    }
+    const bool vertical=(side<=2);
+    if(!found || (vertical?footY:footX)%grid!=grid/2)
+        return false;
+    unsigned int index=0;
+    while(index<placed.size())
+    {
+        const int distanceX=std::abs(placed.at(index).first-footX);
+        const int distanceY=std::abs(placed.at(index).second-footY);
+        if((distanceX<grid && distanceY<grid)
+                || (vertical && distanceX==0 && distanceY<step)
+                || (!vertical && distanceY==0 && distanceX<step))
+            return false;
+        index++;
+    }
+    return true;
+}
+
 //every cell of the footprint and of the ring around it is walked by the player
 static bool reachedRing(const std::vector<unsigned char> &reached,const unsigned int worldWidth,
                         const unsigned int x,const unsigned int y,const int width,const int height)
@@ -4664,18 +4704,28 @@ void LoadMapAll::addTerrainDecorations(Tiled::Map &worldMap,const SettingsAll::S
                             const char * const decorationReason=variant.use.reason.c_str();
                             const bool blocks=(variant.mapTemplate.tiledMap->layerAt(
                                                    variant.mapTemplate.baseLayerIndex)->name()=="Collisions");
+                            const bool alongStreet=variant.use.alongStreet;
+                            const unsigned int * const cityMap=roadData[chunkX+chunkY*setting.mapXCount];
+                            if(alongStreet && (!chunkIsCity || cityMap==NULL))
+                                wanted=0;
+                            std::vector<std::pair<int,int> > placedFoots;
+                            const int freeWidth=(int)mapWidth-4-width,freeHeight=(int)mapHeight-4-height;
+                            const int triesMax=alongStreet?freeWidth*freeHeight:120;
                             int tries=0;
-                            while(wanted>0 && tries<120)
+                            while(wanted>0 && tries<triesMax)
                             {
                                 tries++;
-                                if(width<(int)mapWidth-4 && height<(int)mapHeight-4)
+                                if(freeWidth>0 && freeHeight>0)
                                 {
-                                    const int localX=2+customRand(decorationReason)%((int)mapWidth-4-width);
-                                    const int localY=2+customRand(decorationReason)%((int)mapHeight-4-height);
+                                    const int localX=2+(alongStreet?(tries-1)%freeWidth:(int)(customRand(decorationReason)%freeWidth));
+                                    const int localY=2+(alongStreet?(tries-1)/freeWidth:(int)(customRand(decorationReason)%freeHeight));
                                     //one that blocks keeps a free ring: it never closes a way
                                     bool valid=(!blocks || reachedRing(reached,(unsigned int)worldMap.width(),
                                                                        chunkX*mapWidth+localX,chunkY*mapHeight+localY,
                                                                        width,height));
+                                    if(valid && alongStreet)
+                                        valid=standsAlongStreet(cityMap,(int)mapWidth,(int)mapHeight,
+                                                                localX,localY+height-1,height,placedFoots);
                                     int cellY=0;
                                     while(cellY<height && valid)
                                     {
@@ -4748,6 +4798,7 @@ void LoadMapAll::addTerrainDecorations(Tiled::Map &worldMap,const SettingsAll::S
                                         if(blocks)
                                             clearReached(reached,(unsigned int)worldMap.width(),
                                                          chunkX*mapWidth+localX,chunkY*mapHeight+localY,width,height);
+                                        placedFoots.push_back(std::pair<int,int>(localX,localY+height-1));
                                         placedTotal++;
                                         wanted--;
                                     }

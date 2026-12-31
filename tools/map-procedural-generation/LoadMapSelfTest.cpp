@@ -80,6 +80,25 @@ bool mapGeneratorSelfTest()
         side++;
     }
 
+    //a rock of 3x3 stays, the finger of 1 cell on it and the ring of 2 cells go
+    std::vector<unsigned char> rock(12*12,0);
+    unsigned int cell=0;
+    while(cell<9)
+    {
+        rock[3+cell%3+(3+cell/3)*12]=1;
+        cell++;
+    }
+    rock[6+4*12]=1;
+    rock[8+8*12]=1;
+    rock[9+8*12]=1;
+    LoadMapAll::keepThickBlocks(rock,12,12,3);
+    ok&=expect(rock.at(3+3*12)==1 && rock.at(5+5*12)==1,"a thick rock stays");
+    ok&=expect(rock.at(6+4*12)==0 && rock.at(8+8*12)==0,"a rock too thin to be a mountain goes");
+    rock.assign(12*12,0);
+    rock[0]=1;
+    LoadMapAll::keepThickBlocks(rock,12,12,3);
+    ok&=expect(rock.at(0)==1,"the rock goes on outside of the map");
+
     LoadMapAll::cities=savedCities;
     LoadMapAll::mapPathDirection=savedLinks;
     if(ok)

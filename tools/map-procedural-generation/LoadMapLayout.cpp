@@ -10,6 +10,7 @@
 #include "../map-procedural-generation-terrain/CustomRand.h"
 #include "../map-procedural-generation-terrain/LoadMap.h"
 #include "../map-procedural-generation-terrain/MapBrush.h"
+#include "../map-procedural-generation-terrain/VoronioForTiledMapTmx.h"
 
 //The readable layout of a chunk: the path of a road, its ledges, the groves of a
 //town. Everything is a rigid block on the 2-tile grid of LoadMapAll::roadData.
@@ -459,6 +460,243 @@ static bool townCellFree(const RoadChunk &chunk,const Tiled::TileLayer * const w
     return true;
 }
 
+//one of the biggest blocks of eligible cells holding at most maxArea of them
+static bool biggestBlock(const std::vector<unsigned char> &eligible,const int cellWidth,const int cellHeight,
+                         const int minSide,const int maxWidth,const int maxHeight,const int maxArea,
+                         const char * const reason,LoadMapAll::CityHole &block)
+{
+    std::vector<LoadMapAll::CityHole> candidates;
+    int bestArea=0;
+    int y=0;
+    while(y<cellHeight)
+    {
+        int x=0;
+        while(x<cellWidth)
+        {
+            int height=minSide;
+            while(height<=maxHeight)
+            {
+                int width=minSide;
+                while(width<=maxWidth)
+                {
+                    bool fits=(x+width<=cellWidth && y+height<=cellHeight && width*height<=maxArea
+                               && width*height>=bestArea);
+                    int cell=0;
+                    while(fits && cell<width*height)
+                    {
+                        if(eligible.at(x+cell%width+(y+cell/width)*cellWidth)==0)
+                            fits=false;
+                        cell++;
+                    }
+                    if(fits)
+                    {
+                        if(width*height>bestArea)
+                            candidates.clear();
+                        bestArea=width*height;
+                        LoadMapAll::CityHole candidate;
+                        candidate.x=x;
+                        candidate.y=y;
+                        candidate.width=width;
+                        candidate.height=height;
+                        candidates.push_back(candidate);
+                    }
+                    width++;
+                }
+                height++;
+            }
+            x++;
+        }
+        y++;
+    }
+    if(candidates.empty())
+        return false;
+    block=candidates.at(customRand(reason)%candidates.size());
+    return true;
+}
+
+void LoadMapAll::keepThickBlocks(std::vector<unsigned char> &solid,const int width,const int height,const int side)
+{
+    const std::vector<unsigned char> before(solid);
+    std::fill(solid.begin(),solid.end(),0);
+    int y=1-side;
+    while(y<height)
+    {
+        int x=1-side;
+        while(x<width)
+        {
+            bool full=true;
+            int cell=0;
+            while(full && cell<side*side)
+            {
+                const int cellX=x+cell%side,cellY=y+cell/side;
+                if(cellX>=0 && cellY>=0 && cellX<width && cellY<height && before.at(cellX+cellY*width)==0)
+                    full=false;
+                cell++;
+            }
+            cell=0;
+            while(full && cell<side*side)
+            {
+                const int cellX=x+cell%side,cellY=y+cell/side;
+                if(cellX>=0 && cellY>=0 && cellX<width && cellY<height && before.at(cellX+cellY*width)!=0)
+                    solid[cellX+cellY*width]=1;
+                cell++;
+            }
+            x++;
+        }
+        y++;
+    }
+}
+
+//On the mountain and the snow what the road leaves is rock with a cliff around it: no rock
+//too thin to be a mountain, and the tall grass in a few blocks instead of everywhere.
+void LoadMapAll::shapeMountainRoad(const Tiled::Map &worldMap,const SettingsAll::SettingsExtra &setting,
+                                   const unsigned int &chunkX,const unsigned int &chunkY)
+{
+    static const int rockSide=3,minGrassSide=2,maxGrassWidth=5,maxGrassHeight=3,wayMargin=3;
+    unsigned int * const map=roadData[chunkX+chunkY*setting.mapXCount];
+    const int cellWidth=(int)(setting.mapWidth/cellScale);
+    const int cellHeight=(int)(setting.mapHeight/cellScale);
+    const int cellCount=cellWidth*cellHeight;
+    const Tiled::TileLayer * const collisions=LoadMap::searchTileLayerByName(worldMap,"Collisions");
+    const Tiled::TileLayer * const water=LoadMap::searchTileLayerByName(worldMap,"Water");
+    const QStringList mountainNames=mountain.terrain.split(",");
+    std::vector<unsigned char> onMountain(cellCount,isCaveChunk(chunkX,chunkY)?0:1),solid(cellCount,0),grass(cellCount,0);
+    int cell=0;
+    while(cell<cellCount)
+    {
+        unsigned int tile=0;
+        while(tile<cellScale*cellScale)
+        {
+            const int x=(int)(chunkX*setting.mapWidth+(cell%cellWidth)*cellScale+tile%cellScale);
+            const int y=(int)(chunkY*setting.mapHeight+(cell/cellWidth)*cellScale+tile/cellScale);
+            //the ground is still on the layers of each terrain here: ask the zones
+            const VoronioForTiledMapTmx::PolygonZone &zone=VoronioForTiledMapTmx::voronoiMap.zones.at(
+                        VoronioForTiledMapTmx::voronoiMap.tileToPolygonZoneIndex[x+y*worldMap.width()].index);
+            if(zone.height>4 || zone.moisure<1 || zone.moisure>6
+                    || !mountainNames.contains(LoadMap::terrainList[zone.height][zone.moisure-1].terrainName)
+                    || collisions->cellAt(x,y).tile()!=NULL || water->cellAt(x,y).tile()!=NULL)
+                onMountain[cell]=0;
+            tile++;
+        }
+        cell++;
+    }
+    //the open ground stays around the way and joined to it, the rest is rock
+    std::vector<unsigned char> joined(cellCount,0);
+    std::vector<int> queue;
+    cell=0;
+    while(cell<cellCount)
+    {
+        if(map[cell]!=0 && map[cell]!=roadCodeGrass)
+        {
+            joined[cell]=1;
+            queue.push_back(cell);
+        }
+        cell++;
+    }
+    const std::vector<int> way(queue);
+    while(!queue.empty())
+    {
+        const int from=queue.back();
+        queue.pop_back();
+        static const int stepX[4]={0,0,-1,1},stepY[4]={-1,1,0,0};
+        int direction=0;
+        while(direction<4)
+        {
+            const int x=from%cellWidth+stepX[direction],y=from/cellWidth+stepY[direction];
+            if(x>=0 && y>=0 && x<cellWidth && y<cellHeight && joined.at(x+y*cellWidth)==0 && map[x+y*cellWidth]!=0)
+            {
+                bool near=false;
+                unsigned int index=0;
+                while(index<way.size() && !near)
+                {
+                    near=std::abs(way.at(index)%cellWidth-x)<=wayMargin && std::abs(way.at(index)/cellWidth-y)<=wayMargin;
+                    index++;
+                }
+                if(near)
+                {
+                    joined[x+y*cellWidth]=1;
+                    queue.push_back(x+y*cellWidth);
+                }
+            }
+            direction++;
+        }
+    }
+    cell=0;
+    while(cell<cellCount)
+    {
+        if(onMountain.at(cell)!=0 && joined.at(cell)==0)
+            map[cell]=0;
+        solid[cell]=(map[cell]==0)?1:0;
+        cell++;
+    }
+    keepThickBlocks(solid,cellWidth,cellHeight,rockSide);
+    int openCells=0;
+    cell=0;
+    while(cell<cellCount)
+    {
+        if(onMountain.at(cell)!=0)
+        {
+            if(map[cell]==0 && solid.at(cell)==0)
+                map[cell]=roadCodePath;
+            if(map[cell]==roadCodeGrass)
+            {
+                grass[cell]=1;
+                map[cell]=roadCodePath;
+            }
+        }
+        if(map[cell]!=0)
+            openCells++;
+        cell++;
+    }
+    int budget=openCells*(int)setting.roadMountainGrassPercent/100;
+    //the block across the way comes first, it is part of the budget
+    cell=0;
+    while(cell<cellCount)
+    {
+        if(map[cell]==ROAD_GRASS_CROSSING_CODE)
+        {
+            map[cell]=roadCodeGrass;
+            if(onMountain.at(cell)!=0)
+                budget--;
+        }
+        cell++;
+    }
+    CityHole block;
+    bool placed=true;
+    while(placed)
+    {
+        //a free cell between two blocks
+        std::vector<unsigned char> eligible(grass);
+        cell=0;
+        while(cell<cellCount)
+        {
+            if(map[cell]==roadCodeGrass)
+            {
+                int around=0;
+                while(around<9)
+                {
+                    const int x=cell%cellWidth+around%3-1,y=cell/cellWidth+around/3-1;
+                    if(x>=0 && y>=0 && x<cellWidth && y<cellHeight)
+                        eligible[x+y*cellWidth]=0;
+                    around++;
+                }
+            }
+            cell++;
+        }
+        placed=biggestBlock(eligible,cellWidth,cellHeight,minGrassSide,maxGrassWidth,maxGrassHeight,budget,"mountain-grass",block);
+        if(placed)
+        {
+            unsigned int blockCell=0;
+            while(blockCell<block.width*block.height)
+            {
+                map[block.x+blockCell%block.width+(block.y+blockCell/block.width)*cellWidth]=roadCodeGrass;
+                blockCell++;
+            }
+            budget-=(int)(block.width*block.height);
+        }
+    }
+}
+
 void LoadMapAll::addCityGroves(Tiled::Map &worldMap,const SettingsAll::SettingsExtra &setting)
 {
     static const int minSide=2,maxGroveWidth=6,maxGroveHeight=3;
@@ -523,52 +761,10 @@ void LoadMapAll::addCityGroves(Tiled::Map &worldMap,const SettingsAll::SettingsE
                 }
                 if(budget<0)
                     budget=freeCells*(int)setting.citySize[(unsigned int)city.type].grovePercent/100;
-                std::vector<CityHole> candidates;//cells, the biggest ones only
-                unsigned int bestArea=0;
-                y=0;
-                while(y<cellHeight)
-                {
-                    int x=0;
-                    while(x<cellWidth)
-                    {
-                        int height=minSide;
-                        while(height<=maxGroveHeight)
-                        {
-                            int width=minSide;
-                            while(width<=maxGroveWidth)
-                            {
-                                bool fits=(x+width<=cellWidth && y+height<=cellHeight && width*height<=budget);
-                                int cell=0;
-                                while(fits && cell<width*height)
-                                {
-                                    if(eligible.at(x+cell%width+(y+cell/width)*cellWidth)==0)
-                                        fits=false;
-                                    cell++;
-                                }
-                                if(fits && (unsigned int)(width*height)>=bestArea)
-                                {
-                                    if((unsigned int)(width*height)>bestArea)
-                                        candidates.clear();
-                                    bestArea=width*height;
-                                    CityHole grove;
-                                    grove.x=x;
-                                    grove.y=y;
-                                    grove.width=width;
-                                    grove.height=height;
-                                    candidates.push_back(grove);
-                                }
-                                width++;
-                            }
-                            height++;
-                        }
-                        x++;
-                    }
-                    y++;
-                }
-                placed=!candidates.empty();
+                CityHole grove;
+                placed=biggestBlock(eligible,cellWidth,cellHeight,minSide,maxGroveWidth,maxGroveHeight,budget,"city-grove",grove);
                 if(placed)
                 {
-                    const CityHole grove=candidates.at(customRand("city-grove")%candidates.size());
                     //given back to the vegetation pass: it plants the trees of this
                     //terrain, on the same grid as the forest around the town
                     unsigned int cell=0;

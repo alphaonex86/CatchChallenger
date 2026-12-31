@@ -26,6 +26,8 @@
 //entrance pathing checks still pass, but not 1 so no building/bot lands on it
 #define CITY_AVENUE_CODE 0x0B
 #define CITY_GROVE_CODE 0x06
+//tall grass across the way of a road, plain grass once shapeMountainRoad() has run
+#define ROAD_GRASS_CROSSING_CODE 0x13
 
 class TerrainFlattener;
 
@@ -259,6 +261,7 @@ public:
         unsigned int minCount,maxCount;
         std::vector<TerrainRule> terrains;
         std::vector<std::string> cityTypes;
+        bool alongStreet;//lined up along the streets of a town instead of anywhere
         //customRand() stream of THIS template: its own how-use.ini path relative
         //to the binary ("template/sea/cargo-ship/how-use.ini"). Not a literal, but
         //still a fixed IDENTITY — one asset on disk, one stream — which is the
@@ -392,6 +395,10 @@ public:
                                       const std::vector<unsigned char> &path);
     //give rigid blocks of the free town ground back to the vegetation pass
     static void addCityGroves(Tiled::Map &worldMap,const SettingsAll::SettingsExtra &setting);
+    static void shapeMountainRoad(const Tiled::Map &worldMap,const SettingsAll::SettingsExtra &setting,
+                                  const unsigned int &chunkX,const unsigned int &chunkY);
+    //only what a full side x side square covers stays solid, outside the map counts as solid
+    static void keepThickBlocks(std::vector<unsigned char> &solid,const int width,const int height,const int side);
     static bool monsterFitsLevel(const uint16_t &monsterId,const uint8_t &level,const SettingsAll::SettingsExtra &setting);
     static std::string encounterXml(const std::string &tag,const std::vector<RoadMonster> &monsters,
                                     const SettingsAll::SettingsExtra &setting);

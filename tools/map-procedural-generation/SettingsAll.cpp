@@ -449,6 +449,7 @@ void SettingsAll::populateSettings(QSettings &settings, SettingsAll::SettingsExt
     config.roadPathTerrain=settings.value("pathTerrain","sand2").toString();
     config.roadPathHiddenOn=settings.value("pathHiddenOn","sand").toString().split(",",Qt::SkipEmptyParts);
     config.roadGrassCrossingPercent=settings.value("grassCrossingPercent",50).toUInt();
+    config.roadMountainGrassPercent=settings.value("mountainGrassPercent",25).toUInt();
     if(config.roadExtraSpacePercentMin>100)
         config.roadExtraSpacePercentMin=100;
     if(config.roadExtraSpacePercentMax>100)

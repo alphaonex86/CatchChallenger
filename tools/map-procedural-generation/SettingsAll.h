@@ -130,6 +130,7 @@ public:
         QStringList roadPathHiddenOn;
         //percent of the road chunks where tall grass lies across the way
         unsigned int roadGrassCrossingPercent;
+        unsigned int roadMountainGrassPercent;
         //[decoration] scales how many copies of every template/on-*/ are placed
         unsigned int decorationDetailPercent;
         unsigned int regionTry;
