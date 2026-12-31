@@ -197,9 +197,55 @@ def set_event(client, value):
     return wait_settled(client, value)
 
 
+def nightfall(client, day):
+    """(some shot is between the day and the night, the night)"""
+    client.send_chat("/setevent day night")
+    grounds = []
+    deadline = time.monotonic() + diagnostic.scale_timeout(DIAG, FADE_TIMEOUT)
+    settled = False
+    while not settled and time.monotonic() < deadline:
+        shot = take_shot(client, "fade")
+        if shot is None:
+            return False, None
+        grounds.append(shot.spot(FAR_FROM_DOORS)[0])
+        settled = len(grounds) > 1 and grounds[-1] < day.spot(FAR_FROM_DOORS)[0] - 1 \
+            and abs(grounds[-1] - grounds[-2]) < 0.01
+        time.sleep(0.2)
+    night = wait_settled(client, "night")
+    if night is None:
+        return False, None
+    between = [g for g in grounds if night.spot(FAR_FROM_DOORS)[0] + 1 < g < day.spot(FAR_FROM_DOORS)[0] - 1]
+    return bool(between), night
+
+
+def look_inside(client, problems):
+    """Through the lit door by night: an interior is the same by day and by night."""
+    set_event(client, "night")
+    outside = client.command("GETSTATE", "STATE ")
+    client.command(f"CLICKTILE {PLAYER[0]} {PLAYER[1] - 1}", "OK")
+    time.sleep(5)
+    inside = client.command("GETSTATE", "STATE ")
+    if not outside or not inside or outside[-1].split()[1] == inside[-1].split()[1]:
+        problems.append(f"the house was not entered: {outside} -> {inside}")
+        return
+    night = wait_settled(client, "inside-night")
+    day = set_event(client, "day")
+    if night is None or day is None:
+        problems.append("no settled screenshot inside")
+        return
+    for spot in ((1, 0), (-1, 0), (0, -1)):
+        if difference(night.spot(spot), day.spot(spot)) > 1:
+            problems.append(f"the night is seen inside at {spot}: {day.spot(spot)} -> {night.spot(spot)}")
+
+
 def look_at_the_night(client, problems):
     day = set_event(client, "day")
-    night = set_event(client, "night")
+    if day is None:
+        problems.append("no settled screenshot")
+        return ""
+    faded, night = nightfall(client, day)
+    if not faded:
+        problems.append("the night did not come little by little")
     back = set_event(client, "day")
     if day is None or night is None or back is None:
         problems.append("no settled screenshot")
@@ -222,6 +268,7 @@ def look_at_the_night(client, problems):
         problems.append(f"no blue light on the water: {water_day} -> {water_night}")
     if difference(back.spot(FAR_FROM_DOORS), ground_day) > 1:
         problems.append(f"the day did not come back: {ground_day} -> {back.spot(FAR_FROM_DOORS)}")
+    look_inside(client, problems)
     return (f"ground {[round(c) for c in ground_day]} -> {[round(c) for c in ground_night]}, "
             f"door {[round(c) for c in door_day]} -> {[round(c) for c in door_night]}, "
             f"lava {[round(c) for c in lava_day]} -> {[round(c) for c in lava_night]}, "

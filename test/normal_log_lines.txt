@@ -210,3 +210,24 @@ zonecapture point have not the zone attribute: for bot id: %d,%d
 
 # Valgrind: its verdict is the exit code
 ==%d==%s
+
+# Walk through a door
+getBot() mapIndex=%d found, but no bot at (%d,%d).
+tp[%d] src=(%d,%d) -> map=%d(%d,%d)
+MapVisualiser::applyTheAnimationTimer() : !isUsed for timer: %d
+start PathFinding::internalSearchPath(): %d (%d,%d) -> %d (%d,%d), simplifiedMapList.size(): %d
+final dest
+Path result into %dms
+this->current_map==current_map && this->x==x && this->y==y
+MapVisualiserPlayer::nextPathStepInternal()
+Api_protocol::send_player_move_internal() moved_unit=%d into move at top
+moveStepSlot(): final step dir=%d from map=%d(%d,%d) -> map=%d(%d,%d)
+[MOVE] mouse%s up: map %d(%d,%d) -> map %d(%d,%d)
+finalPlayerStepTeleported(): checking %d teleporter(s) on map=%d pos=(%d,%d)
+-> MATCH: teleporting to map=%d(%d,%d)
+[TELEPORT] map %d(%d,%d) -> map %d(%d,%d)
+[ENTERMAP] player on map %d at (%d,%d)
+Api_protocol::send_player_move_internal() moved_unit=%d into look at top
+BaseWindow::stopped_in_front_of() mapIndex=%d x=%d y=%d
+BaseWindow::stopped_in_front_of_check_bot() mapIndex=%d x=%d y=%d
+getBot returned nullptr
