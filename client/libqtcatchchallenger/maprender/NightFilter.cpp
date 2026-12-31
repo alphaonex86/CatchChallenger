@@ -1,5 +1,7 @@
 #include "NightFilter.hpp"
 
+#include <QPaintEngine>
+#include <QOpenGLContext>
 #include <QPainter>
 #include <QRadialGradient>
 #include <QtMath>
@@ -8,12 +10,11 @@
 
 #define AREA_MARGIN 64//the view moves this far before the light is drawn again
 #define AREA_ALIGN 16
-#define DOOR_RADIUS 44
-#define LIGHT_TINT 2//how much the ground takes the colour of the light
-#define COLOR_BLUR_RADIUS 2
-#define BLUR_SCALE 4//the blur of the strength is done on a smaller picture
+#define DOOR_RADIUS 56
+#define LIGHT_STRENGTH 3//of a lava or of a lamp, the darker the night the more it is seen
+#define LIGHT_SCALE 4//the light has no detail, the map under it has: drawn 16x smaller
 #define BLUR_RADIUS_MAX 4//1, 2, 4: strong close to the tile, weak far from it
-#define BLUR_REACH ((1+2+4)*2*BLUR_SCALE)
+#define BLUR_REACH ((1+2+4)*2*LIGHT_SCALE)
 
 NightFilter::NightFilter() :
     startColor(0,0,0,0),
@@ -21,7 +22,8 @@ NightFilter::NightFilter() :
     color(0,0,0,0),
     step(0),
     stepCount(0),
-    maskColor(0,0,0,0)
+    maskColor(0,0,0,0),
+    maskZoom(0)
 {
 }
 
@@ -67,6 +69,14 @@ void NightFilter::paint(QPainter *painter,const QRectF &visible,const std::vecto
     if(!isVisible())
         return;
     const QRect &view=visible.toAlignedRect();
+    //Qt says yes for every OpenGL, but without this extension the mask hides the map
+    const QOpenGLContext * const openGL=QOpenGLContext::currentContext();
+    const bool multiply=painter->paintEngine()->type()==QPaintEngine::Raster
+            || (openGL!=NULL && openGL->hasExtension("GL_KHR_blend_equation_advanced"));
+    //without GPU a smooth zoom at each frame is dear: once the fade is over the mask is kept at the size of the screen
+    const QTransform transform=painter->worldTransform();
+    const bool cpu=painter->paintEngine()->type()==QPaintEngine::Raster && transform.type()<=QTransform::TxScale && step>=stepCount;
+    const qreal zoom=cpu?transform.m11():0;
     std::vector<std::pair<CATCHCHALLENGER_TYPE_MAPID,QPoint> > displayed;
     unsigned int index=0;
     while(index<maps.size())
@@ -81,12 +91,21 @@ void NightFilter::paint(QPainter *painter,const QRectF &visible,const std::vecto
         area=QRect(topLeft,QSize((view.width()+AREA_MARGIN*2)/AREA_ALIGN+2,(view.height()+AREA_MARGIN*2)/AREA_ALIGN+2)*AREA_ALIGN);
         lightMaps=displayed;
         drawLight(maps);
-        drawMask();
+        drawMask(multiply,zoom);
     }
-    else if(maskColor!=color)
-        drawMask();
+    else if(maskColor!=color || maskZoom!=zoom)
+        drawMask(multiply,zoom);
+    const QPainter::CompositionMode mode=painter->compositionMode();
+    if(multiply)
+        painter->setCompositionMode(QPainter::CompositionMode_Multiply);
     if(mask.isNull())
-        painter->fillRect(view,color);
+        painter->fillRect(view,QColor::fromRgba(qUnpremultiply(ground(0,multiply))));
+    else if(cpu)
+    {
+        painter->setWorldTransform(QTransform());
+        painter->drawPixmap(transform.map(QPointF(area.topLeft())).toPoint(),mask);
+        painter->setWorldTransform(transform);
+    }
     else
     {
         const bool smooth=painter->testRenderHint(QPainter::SmoothPixmapTransform);
@@ -94,6 +113,40 @@ void NightFilter::paint(QPainter *painter,const QRectF &visible,const std::vecto
         painter->drawPixmap(area,mask);
         painter->setRenderHint(QPainter::SmoothPixmapTransform,smooth);
     }
+    painter->setCompositionMode(mode);
+}
+
+//What the eye sees of a white ground, for each channel: the moon plus this light. Never brighter
+//than the day: the eye adapts. A light hides the moon, the sun hides all: alpha 0. Without
+//the multiply of the painter: the nearest plain colour to put over the map.
+QRgb NightFilter::ground(const QRgb &lightPixel,const bool &multiply) const
+{
+    static const int full=255*255;
+    const int alpha=color.alpha();
+    const int moonSeen=255-qAlpha(lightPixel);
+    //twice the colour: a multiply gives less of it to a dark ground than a paint over it
+    const int moonColor=multiply?2:1;
+    const int moonRed=qMin(full,full-alpha*(255-color.red()*moonColor));
+    const int moonGreen=qMin(full,full-alpha*(255-color.green()*moonColor));
+    const int moonBlue=qMin(full,full-alpha*(255-color.blue()*moonColor));
+    int red=moonRed/255*moonSeen+qRed(lightPixel)*alpha*LIGHT_STRENGTH;
+    int green=moonGreen/255*moonSeen+qGreen(lightPixel)*alpha*LIGHT_STRENGTH;
+    int blue=moonBlue/255*moonSeen+qBlue(lightPixel)*alpha*LIGHT_STRENGTH;
+    const int moon=qMax(moonRed,qMax(moonGreen,moonBlue));
+    const int brightest=qMax(moon,qMax(red,qMax(green,blue)));
+    //from the moon to the day without a visible edge
+    const unsigned int dark=static_cast<unsigned int>(full-moon);
+    int seen=full;
+    if(dark!=0)
+        seen-=static_cast<int>(dark*dark/(dark+static_cast<unsigned int>(brightest-moon)));
+    const int divider=qMax(1,brightest/255);
+    red=qMin(255,red/divider*(seen/255)/255);
+    green=qMin(255,green/divider*(seen/255)/255);
+    blue=qMin(255,blue/divider*(seen/255)/255);
+    if(multiply)
+        return qRgb(red,green,blue);
+    const int darkest=qMin(red,qMin(green,blue));
+    return qRgba(red-darkest,green-darkest,blue-darkest,255-darkest);
 }
 
 //mean of the 2*radius+1 pixels around each one, nothing outside of the line
@@ -167,30 +220,7 @@ static void keepBrightness(QImage &image)
     }
 }
 
-//the colour of one picture with the alpha of the other
-static void setColorKeepAlpha(QImage &image,const QImage &color)
-{
-    int y=0;
-    while(y<image.height())
-    {
-        QRgb * const line=reinterpret_cast<QRgb *>(image.scanLine(y));
-        const QRgb * const colorLine=reinterpret_cast<const QRgb *>(color.constScanLine(y));
-        int x=0;
-        while(x<image.width())
-        {
-            const int alpha=qAlpha(line[x]);
-            const int colorAlpha=qAlpha(colorLine[x]);
-            if(colorAlpha!=0)//both premultiplied
-                line[x]=qRgba(qRed(colorLine[x])*alpha/colorAlpha,qGreen(colorLine[x])*alpha/colorAlpha,
-                              qBlue(colorLine[x])*alpha/colorAlpha,alpha);
-            x++;
-        }
-        y++;
-    }
-}
-
-//the strength is blurred far around the tiles, their colour only a little: each pixel keeps its
-//own shade. Then the doors.
+//the light of the tiles goes on around them, then the doors
 void NightFilter::drawLight(const std::vector<MapLights> &maps)
 {
     light=QImage();
@@ -211,10 +241,12 @@ void NightFilter::drawLight(const std::vector<MapLights> &maps)
             {
                 if(tiles.isNull())
                 {
-                    tiles=QImage(source.size(),QImage::Format_ARGB32_Premultiplied);
+                    tiles=QImage(source.size()/LIGHT_SCALE,QImage::Format_ARGB32_Premultiplied);
                     tiles.fill(Qt::transparent);
                 }
                 QPainter painter(&tiles);
+                painter.setRenderHint(QPainter::SmoothPixmapTransform,true);
+                painter.scale(1.0/LIGHT_SCALE,1.0/LIGHT_SCALE);
                 painter.translate(map.position-source.topLeft());
                 map.renderer->drawTileLayer(&painter,layer,exposed);
             }
@@ -232,68 +264,64 @@ void NightFilter::drawLight(const std::vector<MapLights> &maps)
     }
     if(tiles.isNull() && doors.empty())
         return;
-    light=QImage(area.size(),QImage::Format_ARGB32_Premultiplied);
+    light=QImage(area.size()/LIGHT_SCALE,QImage::Format_ARGB32_Premultiplied);
     light.fill(Qt::transparent);
     QPainter painter(&light);
-    painter.translate(-area.topLeft());
     if(!tiles.isNull())
     {
         keepBrightness(tiles);
-        QImage halo=tiles.scaled(source.size()/BLUR_SCALE,Qt::IgnoreAspectRatio,Qt::SmoothTransformation)
-                .convertToFormat(QImage::Format_ARGB32_Premultiplied);
-        painter.setRenderHint(QPainter::SmoothPixmapTransform,true);
         painter.setCompositionMode(QPainter::CompositionMode_DestinationOver);
         int radius=1;
         while(radius<=BLUR_RADIUS_MAX)
         {
-            blur(halo,radius);
-            painter.drawImage(source,halo);
+            blur(tiles,radius);
+            painter.drawImage(-BLUR_REACH/LIGHT_SCALE,-BLUR_REACH/LIGHT_SCALE,tiles);
             radius*=2;
         }
-        painter.end();
-        QImage texture=tiles.copy(area.translated(-source.topLeft()));
-        blur(texture,COLOR_BLUR_RADIUS);
-        {
-            QPainter under(&texture);
-            under.setCompositionMode(QPainter::CompositionMode_DestinationOver);
-            under.drawImage(0,0,light);
-        }
-        setColorKeepAlpha(light,texture);
-        painter.begin(&light);
-        painter.translate(-area.topLeft());
     }
+    painter.scale(1.0/LIGHT_SCALE,1.0/LIGHT_SCALE);
+    painter.translate(-area.topLeft());
+    painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
     index=0;
     while(index<doors.size())
     {
         const QPoint &door=doors.at(index);
         QRadialGradient lamp(door,DOOR_RADIUS);
-        lamp.setColorAt(0.0,QColor(255,200,90,190));
-        lamp.setColorAt(0.4,QColor(255,200,90,140));
-        lamp.setColorAt(1.0,QColor(255,200,90,0));
+        lamp.setColorAt(0.0,QColor(255,190,90,255));
+        lamp.setColorAt(0.25,QColor(255,190,90,150));
+        lamp.setColorAt(0.5,QColor(255,190,90,64));
+        lamp.setColorAt(0.75,QColor(255,190,90,16));
+        lamp.setColorAt(1.0,QColor(255,190,90,0));
         painter.fillRect(QRect(door.x()-DOOR_RADIUS,door.y()-DOOR_RADIUS,DOOR_RADIUS*2,DOOR_RADIUS*2),lamp);
         index++;
     }
 }
 
-//where the light is weak the colour of the night stays, no mask without light: a plain colour is cheaper
-void NightFilter::drawMask()
+//no mask without light: a plain colour is cheaper
+void NightFilter::drawMask(const bool &multiply,const qreal &zoom)
 {
     maskColor=color;
+    maskZoom=zoom;
     if(light.isNull())
     {
         mask=QPixmap();
         return;
     }
-    QImage image(area.size(),QImage::Format_ARGB32_Premultiplied);
-    image.fill(color);
+    QImage image(light.size(),QImage::Format_ARGB32_Premultiplied);
+    int y=0;
+    while(y<image.height())
     {
-        QPainter painter(&image);
-        painter.setCompositionMode(QPainter::CompositionMode_DestinationOut);
-        painter.drawImage(0,0,light);
-        //the darker the night, the more the light is seen
-        painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
-        painter.setOpacity(qMin<qreal>(1.0,color.alphaF()*LIGHT_TINT));
-        painter.drawImage(0,0,light);
+        const QRgb * const lightLine=reinterpret_cast<const QRgb *>(light.constScanLine(y));
+        QRgb * const line=reinterpret_cast<QRgb *>(image.scanLine(y));
+        int x=0;
+        while(x<image.width())
+        {
+            line[x]=ground(lightLine[x],multiply);
+            x++;
+        }
+        y++;
     }
+    if(zoom>0)
+        image=image.scaled((QSizeF(area.size())*zoom).toSize(),Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
     mask=QPixmap::fromImage(image);
 }

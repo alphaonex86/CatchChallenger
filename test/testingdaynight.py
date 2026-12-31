@@ -161,10 +161,17 @@ class Shot:
         self.tile = 16 * ((min(self.image.size) * 4 + 511) // 512)
 
     def spot(self, offset):
+        return ImageStat.Stat(self._crop(offset)).mean
+
+    def contrast(self, offset):
+        """Of the drawing: a colour laid over it erases it, a light does not."""
+        return ImageStat.Stat(self._crop(offset).convert("L")).stddev[0]
+
+    def _crop(self, offset):
         x = self.image.width / 2 + (offset[0] - 0.5) * self.tile
         y = self.image.height / 2 + (offset[1] - 0.5) * self.tile
         box = (int(x), int(y), int(x + self.tile), int(y + self.tile))
-        return ImageStat.Stat(self.image.crop(box)).mean
+        return self.image.crop(box)
 
 
 def take_shot(client, name):
@@ -261,6 +268,9 @@ def look_at_the_night(client, problems):
         problems.append(f"the night is not bluer: {ground_day} -> {ground_night}")
     if door_night[0] < door_day[0] * 0.95:
         problems.append(f"the door is not lit: {door_day} -> {door_night}")
+    contrast = night.contrast(LIT_DOOR) / day.contrast(LIT_DOOR)
+    if contrast < 0.65:
+        problems.append(f"the light erases the drawing of the door: contrast x{contrast:.2f}")
     lava_day, lava_night = day.spot(LAVA_LIGHT), night.spot(LAVA_LIGHT)
     if lava_day[0] > lava_day[1]:
         problems.append(f"the Lights layer is seen by day: {lava_day}")
@@ -273,7 +283,7 @@ def look_at_the_night(client, problems):
         problems.append(f"the day did not come back: {ground_day} -> {back.spot(FAR_FROM_DOORS)}")
     look_inside(client, problems)
     return (f"ground {[round(c) for c in ground_day]} -> {[round(c) for c in ground_night]}, "
-            f"door {[round(c) for c in door_day]} -> {[round(c) for c in door_night]}, "
+            f"door {[round(c) for c in door_day]} -> {[round(c) for c in door_night]} contrast x{contrast:.2f}, "
             f"lava {[round(c) for c in lava_day]} -> {[round(c) for c in lava_night]}, "
             f"water {[round(c) for c in water_day]} -> {[round(c) for c in water_night]}")
 

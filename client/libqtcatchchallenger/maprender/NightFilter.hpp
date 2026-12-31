@@ -26,7 +26,7 @@ struct MapLights
     std::vector<QPoint> doors;//centre of the lit doors, in the scene
 };
 
-//The colour put over the map (night, cave...), removed and tinted where there is light.
+//The light on the map: the moon (the colour of the night, of the cave...) plus the lights.
 //Coordinates are map pixels. Drawn by both clients after the map.
 class NightFilter
 {
@@ -38,7 +38,8 @@ public:
     void paint(QPainter *painter,const QRectF &visible,const std::vector<MapLights> &maps);
 private:
     void drawLight(const std::vector<MapLights> &maps);
-    void drawMask();
+    void drawMask(const bool &multiply,const qreal &zoom);//zoom 0: let the painter do it
+    QRgb ground(const QRgb &lightPixel,const bool &multiply) const;
 
     QColor startColor,endColor,color;
     unsigned int step,stepCount;
@@ -47,6 +48,7 @@ private:
     QImage light;//null if no light in this area
     QPixmap mask;
     QColor maskColor;
+    qreal maskZoom;
 };
 
 #endif
