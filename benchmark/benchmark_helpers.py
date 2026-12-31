@@ -2284,3 +2284,38 @@ def print_decision(bench_name, decision, summary, arch_hint=None):
             print(f"    ... and {len(incomparable) - len(shown)} more; "
                   f"re-baseline with a KEEP run or delete "
                   f"benchmark/results/<bench>/champion.json")
+
+
+LIGHT_SERVER_RAM_MB = 512
+MIN_RAM_DECLARATION = re.compile(r"MIN_RAM_MB:\s*(\d+)")
+
+
+def declared_min_ram_mb(source_dir):
+    """The RAM a client was measured to need, as its sources declare it ("// MIN_RAM_MB: <n>" in a file of
+    `source_dir`, written after measuring); None when it declares nothing."""
+    for name in sorted(os.listdir(source_dir)):
+        path = os.path.join(source_dir, name)
+        if os.path.isfile(path) and name.endswith((".cpp", ".c", ".hpp", ".h", ".txt")):
+            with open(path, errors="replace") as source:
+                declared = MIN_RAM_DECLARATION.search(source.read())
+            if declared:
+                return int(declared.group(1))
+    return None
+
+
+def check_light_server(node, ram_mb, programs, script, server_bin):
+    """Operator rule (2026-12-31): a node with less RAM than LIGHT_SERVER_RAM_MB (486, 386, Pentium MMX...) is a
+    headless server: no `save` on it (the datapack cache comes from the host) and no client, but a client made for
+    that little RAM, which declares it (declared_min_ram_mb). `programs`: {binary put on the node: its source
+    directory}; `script`: the shell run there. Raises when either breaks the rule."""
+    if ram_mb >= LIGHT_SERVER_RAM_MB:
+        return
+    for name, source_dir in sorted(programs.items()):
+        if name == server_bin:
+            continue
+        needed = declared_min_ram_mb(source_dir)
+        if needed is None or needed > ram_mb:
+            raise RuntimeError(f"{node} ({ram_mb} MB) is a server-only node: {name} "
+                               f"({'declares no MIN_RAM_MB' if needed is None else f'MIN_RAM_MB {needed}'}) must run elsewhere")
+    if re.search(rf"{re.escape(server_bin)}\s+save\b", script):
+        raise RuntimeError(f"{node} ({ram_mb} MB) is a server-only node: `{server_bin} save` must run on the host")

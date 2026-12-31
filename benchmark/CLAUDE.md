@@ -844,6 +844,15 @@ merits. If the change is otherwise neutral (code clarity, smaller
 binary, removed dependency), promote it as a non-perf clean-up via
 the normal commit path, not via the benchmark champion mechanism.
 
+## Light nodes (< 512 MB RAM) are servers only — operator, 2026-12-31
+
+On a very light headless server (486, 386, Pentium MMX, anything under 512 MB) only the server
+is tested: no `save` there (readable datapack -> binary cache: made on the host) and no client
+side. Enforced by code: `benchmark_helpers.check_light_server`. Exception, only when explicitly
+asked: a client made for that little RAM (Game Boy Advance, Nintendo DS, DOS...), with no complex
+graphics stack (VGA, console buffer...); it declares the RAM it was measured to need
+(`// MIN_RAM_MB: <n>` in its sources) and the check filters on it.
+
 ## The load client runs ON the node under test — except ESP32 and the i486 laptop
 
 Exception (operator, 2026-10-11): on the ESP32 boards (WiFi) and the T2100 (SLIP over
