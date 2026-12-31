@@ -177,6 +177,7 @@ Workflow: edit → `git add <changed files>` (never `-A`: others work in this tr
 If `git status` shows build dirs / `.qtcreator/` / `__pycache__/` / `.claude/` / `*.pro.user` / generated `Makefile`, extend `git/.gitignore` — never commit-include or `git rm --cached` ad-hoc. `.gitignore` is the single source of truth.
 
 # Network Protocol
+* Compatibility = `PROTOCOL_HEADER_VERSION` + the datapack checksum. Bump the protocol version only when what goes over the network changes, never for how a side processes it. The global version (`VersionPrivate.hpp`) is informative only.
 * Packet: header byte, with/without reply, both directions
 * The protocol refers to a player's monsters/items by POSITION, never by DB id: the id never leaves the server (smaller attack surface, less data leaked, backend-independent). A client without ids is normal.
 * Compression: Zstandard (level 1-9), optional — applied to a small set of packets only (the client character-load protocol), not the hot per-tick packets. Hard-disable via `#ifdef CATCHCHALLENGER_SERVER_NO_COMPRESSION`; runtime off via server-properties `compression=none`.
