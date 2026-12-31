@@ -103,7 +103,7 @@ bool Gen3Script::looksLikeItemList(uint32_t off, std::vector<uint16_t> &items) c
 //     battles, which every trainer here is) is 0;
 //   * trainer id in range with a non-empty party whose every level is 1..100;
 //   * the intro/defeat pointer at +6 points to readable text.
-uint32_t Gen3Script::findBattle(uint32_t scriptOffset, uint8_t *outType, uint16_t *outTid) const
+uint32_t Gen3Script::scanBattle(uint32_t scriptOffset, uint8_t *outType, uint16_t *outTid) const
 {
     if(scriptOffset==0 || scriptOffset+6>rom_.size())
         return 0;
@@ -141,6 +141,47 @@ uint32_t Gen3Script::findBattle(uint32_t scriptOffset, uint8_t *outType, uint16_
                 if(outTid!=nullptr)
                     *outTid=tid;
                 return p;
+            }
+        }
+        p++;
+    }
+    return 0;
+}
+
+// The battle of the script itself, else the one of a gym leader behind its
+// nearest branch (a story leader fights far from the start of the script; for
+// anybody else a branch mostly leads into the script of another NPC).
+// outDistance: how far the battle is, a branch being further than the scan.
+uint32_t Gen3Script::findBattle(uint32_t scriptOffset, uint8_t *outType, uint16_t *outTid, uint32_t *outDistance) const
+{
+    const uint32_t direct=scanBattle(scriptOffset,outType,outTid);
+    if(direct!=0)
+    {
+        if(outDistance!=nullptr)
+            *outDistance=direct-scriptOffset;
+        return direct;
+    }
+    if(scriptOffset==0 || scriptOffset+406>rom_.size())
+        return 0;
+    const GameInfo &gi=rom_.game();
+    uint32_t p=scriptOffset;
+    while(p<scriptOffset+400)
+    {
+        const uint8_t op=rom_.u8(p);
+        if(op>=0x04 && op<=0x07) // call, goto, goto_if, call_if: the last two hold a condition first
+        {
+            bool ok=false;
+            const uint32_t target=rom_.pointer(p+(op>=0x06 ? 2 : 1),&ok);
+            if(ok && (op<0x06 || rom_.u8(p+1)<=5))
+            {
+                const uint32_t found=scanBattle(target,outType,outTid);
+                const uint32_t trainer=gi.trainers+static_cast<uint32_t>(rom_.u16(found+2))*0x28;
+                if(found!=0 && gi.leaderClass!=0xFF && rom_.u8(trainer+0x01)==gi.leaderClass)
+                {
+                    if(outDistance!=nullptr)
+                        *outDistance=400+p-scriptOffset;
+                    return found;
+                }
             }
         }
         p++;
@@ -235,10 +276,10 @@ void Gen3Script::indexBattleOwners(const GbaRom &rom, const std::vector<DecodedM
             uint32_t sp=m.npcs[ni].scriptPtr;
             if(sp!=0)
             {
-                uint32_t cmd=s.findBattle(sp,nullptr,nullptr);
+                uint32_t d=0;
+                uint32_t cmd=s.findBattle(sp,nullptr,nullptr,&d);
                 if(cmd!=0)
                 {
-                    uint32_t d=cmd-sp;
                     std::unordered_map<uint32_t,uint32_t>::iterator it=bestBattle.find(cmd);
                     if(it==bestBattle.end() || d<it->second)
                     {
@@ -293,7 +334,7 @@ ScriptResult Gen3Script::classify(uint16_t trainerType, uint32_t scriptOffset) c
     {
         uint8_t bt=0;
         uint16_t tid=0;
-        uint32_t p=findBattle(scriptOffset,&bt,&tid);
+        uint32_t p=findBattle(scriptOffset,&bt,&tid,nullptr);
         std::unordered_map<uint32_t,uint32_t>::const_iterator own=battleOwner_.find(p);
         if(p!=0 && (own==battleOwner_.end() || own->second==scriptOffset))
         {

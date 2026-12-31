@@ -59,9 +59,10 @@ public:
 private:
     bool looksLikeItemList(uint32_t off, std::vector<uint16_t> &items) const;
     // File offset of the first valid trainerbattle command in the script's linear
-    // scan, or 0.  Sets *outType/*outTid (when non-null) to the battle type and
+    // scan (findBattle: else the one of a leader behind a branch), or 0.  Sets *outType/*outTid (when non-null) to the battle type and
     // trainer id.  No ownership check — used by both indexBattleOwners and classify.
-    uint32_t findBattle(uint32_t scriptOffset, uint8_t *outType, uint16_t *outTid) const;
+    uint32_t scanBattle(uint32_t scriptOffset, uint8_t *outType, uint16_t *outTid) const;
+    uint32_t findBattle(uint32_t scriptOffset, uint8_t *outType, uint16_t *outTid, uint32_t *outDistance) const;
     // File offset of the first valid mart command (0x86 + a plausible item list)
     // in the script's linear scan, or 0.  Fills outItems when non-null.
     uint32_t findMart(uint32_t scriptOffset, std::vector<uint16_t> *outItems) const;

@@ -210,7 +210,7 @@ GameInfo GameInfo::detect(const std::vector<uint8_t> &rom, const std::string &ro
         info.speciesToNatDex=0x1FC52E;
         info.trainers=0x1F0514; // gTrainers[0]; 0x1F053C was entry 1 (off by one 0x28)
         info.trainersCount=694;
-        info.leaderClass=0xFF; // RSE gym-leader class not yet pinned -> no gym/leader flag
+        info.leaderClass=25; // LEADER (Ruby): held by the 8 gym leaders and nobody else
         info.itemNames=0x3C5580;
         info.animMs=267;
         // RSE general-tileset ambient anims (same literal-pool method as FRLG).
