@@ -25,7 +25,7 @@ from remote_build import (REMOTE_NODES, configure_timeout_for,
 import diagnostic
 import wall_cap
 wall_cap.arm()
-from cmd_helpers import (SSH_OPTS_LIST, RSYNC_SSH_E, SSH_TIMEOUT_MARKER,
+from cmd_helpers import (NICE_SHELL, SSH_OPTS_LIST, RSYNC_SSH_E, SSH_TIMEOUT_MARKER,
                          is_ssh_timeout, clamp_ssh, clamp_local)
 
 DIAG = diagnostic.parse_diag_args()
@@ -99,7 +99,6 @@ EXEC_RSYNC_TIMEOUT = 300
 # noticeably worse — `timeout(1)` kills the binary on the upper bound
 # either way.
 EXEC_BIND_TIMEOUT = 180
-NICE_PREFIX = ["nice", "-n", "19"]
 
 # Datapack sources on the local machine, from the out-of-repo config
 # (paths.datapacks) so the operator's dataset names/locations stay out of git.
@@ -433,9 +432,9 @@ def build_pro_remote(host, port, cmake, pro_rel, label, use_mold, remote_dir):
     pic_args = (f"-DCMAKE_C_FLAGS_INIT='{init_cflags}' "
                 f"-DCMAKE_CXX_FLAGS_INIT='{init_cxxflags}' ")
     configure_cmd = (
-        f"mkdir -p {build_dir} && {_ccache_mkdir}"
+        f"mkdir -p {build_dir} && {_ccache_mkdir}{NICE_SHELL}"
         f"{linker_path_prefix}{_ccache_env}"
-        f"{cmake} {_gen}-S {cmake_source} -B {build_dir} "
+        f"$NICE {cmake} {_gen}-S {cmake_source} -B {build_dir} "
         # Force PIC so the lld compiler-feature probes (which would
         # otherwise emit R_MIPS_32 / TEXTREL relocations) link cleanly.
         # PIC is the gcc default on most distros so it's a no-op
@@ -466,8 +465,8 @@ def build_pro_remote(host, port, cmake, pro_rel, label, use_mold, remote_dir):
         # fails with `collect2: fatal error: cannot find 'ld'` even though
         # configure (which had the prefix) succeeded — exactly the mips-lxc
         # server-cli/filedb/stats link failures.
-        f"{linker_path_prefix}{_ccache_env}"
-        f"{cmake} --build {build_dir} --target {target} -j$(nproc) 2>&1"
+        f"{NICE_SHELL}{linker_path_prefix}{_ccache_env}"
+        f"$NICE {cmake} --build {build_dir} --target {target} {_rb.build_jobs_args()} 2>&1"
     )
     rc, out = ssh_cmd(host, port, build_cmd, timeout=bld_t)
     if _is_timeout(out):

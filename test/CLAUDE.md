@@ -25,7 +25,7 @@ When adding new validation, add a matching broken fixture. Absence of message (o
   - `testing-multi-{cpu,gl}/` + port `61917` — testingmulti only
   - Cross-compile scripts — own toolchains, can run alongside above
   Safe parallel lanes: (1) testingmap2png + testingmap4client; (2) testingcompilation{windows,mac,android}.
-* **Compile under `nice -n 19 ionice -c 3`; runtime tests at NORMAL priority.** `NICE_PREFIX_COMPILE = ["nice","-n","19","ionice","-c","3"]` for cmake/make/qmake; `NICE_PREFIX_RUNTIME = []` for start_server/run_client/bot-actions/autosolo.
+* **Compile under `nice -n 19 ionice -c 3`; runtime tests at NORMAL priority.** On a remote node too: `cmd_helpers.NICE_SHELL` + `remote_build.build_jobs_args()`, the LXC nodes share this CPU. `NICE_PREFIX_COMPILE = ["nice","-n","19","ionice","-c","3"]` for cmake/make/qmake; `NICE_PREFIX_RUNTIME = []` for start_server/run_client/bot-actions/autosolo.
 * Do NOT use Monitor to poll testing*.py. Run with run_in_background (timeout up to 12h), wait for completion.
 * Compilation on remote (982.vps.confiared.com, 2803:1920::3:440a) and local can parallelize.
 * Client valid + on map: `success_marker="MapVisualiserPlayer::mapDisplayedSlot()"`.
@@ -217,7 +217,7 @@ Use:
 
 Must copy (not symlink) when destination is mutated: `setup_client_cache_partial` (testinghttp); per-player XDG cache dirs (testingmulti); cross-compile harnesses (symlinks across emulation flaky).
 
-Modules: `test/datapack_stage.py` (`staged_local`/`staged_remote`/`remote_cache_for`/`datapack_id`/`stage_all`); `test/stage_datapacks.py` (one-shot driver); `test/all.sh` wipes tmpfs except `cc-datapack/`+`ccache-catchchallenger/`.
+Modules: `test/datapack_stage.py` (`staged_local`/`staged_remote`/`remote_cache_for`/`datapack_id`/`stage_all`); `test/stage_datapacks.py` (one-shot driver); `test/all.sh` removes from tmpfs, by name, only its own directories (`sweep_own_scratch`): other sessions share it.
 
 **Extension filter (not a 1:1 mirror).** Every staged slot is filtered to `CATCHCHALLENGER_EXTENSION_ALLOWED` (`general/base/GeneralVariable.hpp`, read at runtime) via an rsync whitelist (`--include=*/ --include=*.<ext> ... --exclude=* --delete-excluded`, plus `--exclude=.git`): cruft the engine never loads (README.md, .git, .xcf, .sample) is dropped everywhere. Each datapack is staged TWICE — the full client slot (`<id>`, all allowed extensions incl. images/audio) and a headless-SERVER slot (`<id>-server-headless`, media png/jpg/gif/ogg/opus removed, `skin/fighter/` kept as EMPTY folders for the XML-parse fighter-skin enumeration). Server-only consumers pass `server=True` to `staged_local`/`staged_remote`/`datapack_id`; client/GUI consumers use the default full slot. `_STAGE_SCHEMA` is mixed into the source checksum so a filter-logic change forces one full re-stage. Mirrors `benchmark/benchmark_remote.py:server_datapack_excludes()`.
 

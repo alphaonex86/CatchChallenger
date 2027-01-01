@@ -33,6 +33,10 @@ import test_config
 
 TMPFS_BUILD_ROOT = test_config.TMPFS_BUILD_ROOT
 PYCACHE_PREFIX = test_config.PYCACHE_DIR
+# Client run as is by later scripts (MS-DOS, ESP32): a script asking for it must
+# not remove it. all.sh sweeps it.
+SHARED_CLIENT_BUILD = os.path.join(TMPFS_BUILD_ROOT,
+                                   "client/qtcpu800x600/build/testing-cpu")
 
 
 def build_path(*parts):
@@ -63,6 +67,8 @@ def _auto_register(path):
         ap = os.path.abspath(path)
         root = os.path.abspath(TMPFS_BUILD_ROOT)
         if ap == root or os.path.commonpath([ap, root]) != root:
+            return
+        if ap == SHARED_CLIENT_BUILD:
             return
         import cleanup_helpers
         cleanup_helpers.register_build_dir(ap)

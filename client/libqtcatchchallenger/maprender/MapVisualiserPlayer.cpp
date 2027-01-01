@@ -1323,6 +1323,9 @@ void MapVisualiserPlayer::faceClickInteractTargetIfAdjacent()
     }
     else
         return;
+    //the stop at the end of the walk already sent this direction
+    if(direction==lookDirection)
+        return;
     direction=lookDirection;
     //turn the player sprite to face the clicked tile (same base-tile indices
     //used by nextPathStepInternal()/finalPlayerStep())

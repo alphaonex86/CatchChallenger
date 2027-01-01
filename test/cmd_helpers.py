@@ -33,6 +33,13 @@ SSH_CONNECT_TIMEOUT = 5
 SSH_MAX_TIMEOUT = 1200
 LOCAL_MAX_TIMEOUT = 600
 
+# Shell prefix of every remote compile, to put before "$NICE cmake ...": the
+# compile nodes can be containers of this very host.
+NICE_SHELL = (
+    "NICE=\"\"; command -v nice >/dev/null && NICE=\"nice -n 19\"; "
+    "command -v ionice >/dev/null && NICE=\"$NICE ionice -c 3\"; "
+)
+
 
 # ── tool availability ──────────────────────────────────────────────────────
 # Wraps shutil.which() so testing*.py can fall back gracefully when an

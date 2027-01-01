@@ -39,7 +39,7 @@ file(GLOB_RECURSE _cc_serverbase "${CC_REPO}/server/base/*.cpp")
 # TinyXMLSettings.cpp is the XML server-properties reader — catchchallenger-
 # server.cmake puts it behind `if(NOT CATCHCHALLENGER_NOXML)`, so exclude it
 # under NOXML (settings come from flash via DATAPACK_CPP instead).
-list(FILTER _cc_serverbase EXCLUDE REGEX "PreparedDBQuery|SqlFunction|DatabaseProtocol|EventLoop(Postgresql|MySQL|Database)|/TinyXMLSettings\\.cpp$|/Qt|Qt\\.cpp$")
+list(FILTER _cc_serverbase EXCLUDE REGEX "/server/base/fpga/|PreparedDBQuery|SqlFunction|DatabaseProtocol|EventLoop(Postgresql|MySQL|Database)|/TinyXMLSettings\\.cpp$|/Qt|Qt\\.cpp$")
 
 # --- the all-in-one CLI event-loop server (explicit, mirrors _filedb_sources) -
 set(_cc_cli

@@ -90,6 +90,7 @@ import signal
 import socket
 import struct
 import subprocess
+import tempfile
 import threading
 import time
 
@@ -272,7 +273,6 @@ with open(CONFIG_PATH, "r") as _f:
     _config = json.load(_f)
 
 NPROC         = str(multiprocessing.cpu_count())
-QMAKE         = _config["qmake"]
 DATAPACK_SRC  = _config["paths"]["datapacks"][0]   # first datapack is enough
 
 API_HPP       = os.path.join(ROOT, "client", "libcatchchallenger",
@@ -297,8 +297,6 @@ BACKENDS = [
 ]
 
 SERVER_BIN_NAME      = "catchchallenger-server-cli"
-SERVER_PRO           = os.path.join(ROOT, "server", "cli",
-                                    "catchchallenger-server-cli.pro")
 SERVER_CMAKELISTS    = os.path.join(ROOT, "server", "cli", "CMakeLists.txt")
 
 COMPILE_TIMEOUT      = 900
@@ -471,82 +469,37 @@ def build_dir_for(backend_id):
         f"server/cli/build/testing-byIA-{backend_id}")
 
 
+def cmake_build(source, bdir, label, options):
+    """Configure and build source into bdir; log_fail and False on an error."""
+    os.makedirs(bdir, exist_ok=True)
+    log_info(f"[{label}] building {' '.join(options)}")
+    for step, cmd in (
+            ("configure", ["cmake", "-S", source, "-B", bdir,
+                           "-DCMAKE_BUILD_TYPE=Release"] + options),
+            ("build", ["cmake", "--build", bdir, "-j", NPROC])):
+        rc = subprocess.run(NICE_PREFIX_COMPILE + cmd, cwd=ROOT,
+                            timeout=COMPILE_TIMEOUT,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if rc.returncode != 0:
+            log_fail(f"build {label}", f"cmake {step} rc={rc.returncode}")
+            for ln in rc.stdout.decode(errors="replace").splitlines()[-30:]:
+                print(f"  | {ln}")
+            return False
+    return True
+
+
 def build_server(backend_id, db_define):
-    """Build server-cli with the given DB define. Uses CMake
-    when CMakeLists.txt is present (current layout per CLAUDE.md), else
-    falls back to qmake. Idempotent: if the binary already exists and
-    is newer than the CMakeLists, skip the rebuild."""
+    """Build server-cli with the given DB define; an existing binary is reused."""
     bdir = build_dir_for(backend_id)
     binary = os.path.join(bdir, SERVER_BIN_NAME)
     if os.path.isfile(binary):
         log_info(f"[{backend_id}] reuse existing binary {binary}")
         return binary
-    os.makedirs(bdir, exist_ok=True)
-    log_info(f"[{backend_id}] building with -D{db_define}")
-
-    if os.path.isfile(SERVER_CMAKELISTS):
-        # CMake path: select DB backend via the named CMake option, NOT
-        # via raw -DCMAKE_CXX_FLAGS=-DCATCHCHALLENGER_DB_FOO. The
-        # CMakeLists.txt enables CATCHCHALLENGER_DB_FILE by default
-        # when no backend option is set; passing -DCATCHCHALLENGER_DB_FILE
-        # via CXXFLAGS would just stack a second `#define` next to the
-        # default, leaving BOTH FILE and SQLITE active for the SQLITE
-        # backend build. That confuses BaseServerLoadSQL.cpp's nested
-        # `#if SQL / #else FILE` (different branches each declare
-        # `databaseMapId` — having both compiled = redeclaration error).
-        # Use the option name directly so the ifs in CMakeLists pick
-        # exactly one backend.
-        env = os.environ.copy()
-        rc = subprocess.run(
-            NICE_PREFIX_COMPILE + [
-                "cmake", "-S", os.path.dirname(SERVER_CMAKELISTS),
-                "-B", bdir,
-                "-DCMAKE_BUILD_TYPE=Release",
-                f"-D{db_define}=ON",
-            ], cwd=ROOT, env=env, timeout=COMPILE_TIMEOUT,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        )
-        if rc.returncode != 0:
-            log_fail(f"build {backend_id}",
-                     f"cmake configure rc={rc.returncode}")
-            for ln in rc.stdout.decode(errors="replace").splitlines()[-30:]:
-                print(f"  | {ln}")
-            return None
-        rc = subprocess.run(
-            NICE_PREFIX_COMPILE + [
-                "cmake", "--build", bdir, "-j", NPROC,
-            ], cwd=ROOT, timeout=COMPILE_TIMEOUT,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        )
-        if rc.returncode != 0:
-            log_fail(f"build {backend_id}",
-                     f"cmake build rc={rc.returncode}")
-            for ln in rc.stdout.decode(errors="replace").splitlines()[-30:]:
-                print(f"  | {ln}")
-            return None
-    else:
-        # qmake fallback.
-        rc = subprocess.run(
-            NICE_PREFIX_COMPILE + [
-                QMAKE, SERVER_PRO,
-                f"DEFINES+={db_define}",
-                f"-o", os.path.join(bdir, "Makefile"),
-            ], cwd=bdir, timeout=COMPILE_TIMEOUT,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        )
-        if rc.returncode != 0:
-            log_fail(f"build {backend_id}", f"qmake rc={rc.returncode}")
-            return None
-        rc = subprocess.run(
-            NICE_PREFIX_COMPILE + ["make", "-j", NPROC],
-            cwd=bdir, timeout=COMPILE_TIMEOUT,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        )
-        if rc.returncode != 0:
-            log_fail(f"build {backend_id}", f"make rc={rc.returncode}")
-            for ln in rc.stdout.decode(errors="replace").splitlines()[-30:]:
-                print(f"  | {ln}")
-            return None
+    # The DB is picked by its CMake option: a raw -D in CMAKE_CXX_FLAGS would
+    # leave the default CATCHCHALLENGER_DB_FILE active next to it.
+    if not cmake_build(os.path.dirname(SERVER_CMAKELISTS), bdir, backend_id,
+                       [f"-D{db_define}=ON"]):
+        return None
     if not os.path.isfile(binary):
         log_fail(f"build {backend_id}", f"binary not produced at {binary}")
         return None
@@ -1020,24 +973,21 @@ def case_db_invalid_monsterid(server):
     return True, "no log line (server didn't crash, accepted)"
 
 
-def _client_binary():
-    """Locate the qtcpu800x600 catchchallenger client binary built by
-    testingclient.py. Returns None when the binary isn't present —
-    caller should skip the case with a clear reason instead of
-    failing (the operator may have run testingbyIA.py directly
-    without a preceding `bash all.sh` to populate the build dir)."""
-    bin_path = build_paths.build_path(
-        "client/qtcpu800x600/build/testing-cpu/catchchallenger")
-    if os.path.isfile(bin_path):
-        return bin_path
-    return None
+# Own build: the one of testingclient.py is removed by the scripts run in between.
+CLIENT_BUILD = build_paths.build_path(
+    "client/qtcpu800x600/build/testing-ia-cpu")
+CLIENT_BIN = os.path.join(CLIENT_BUILD, "catchchallenger")
 
 
-# Per-client lock — the catchchallenger client writes its config to
-# ~/.config/CatchChallenger/client-qtcpu800x600.conf (Qt's QSettings
-# default location), and concurrent instances race on that file.
-# Serialise the spawn so each case gets a clean settings snapshot.
-_CLIENT_SPAWN_LOCK = threading.Lock()
+def build_client():
+    """Build the qtcpu800x600 client the post-login cases drive."""
+    if not cmake_build(os.path.join(ROOT, "client/qtcpu800x600"), CLIENT_BUILD,
+                       "qtcpu800x600", ["-DCATCHCHALLENGER_HARDENED=ON"]):
+        return False
+    if not os.path.isfile(CLIENT_BIN):
+        log_fail("build qtcpu800x600", f"binary not produced at {CLIENT_BIN}")
+        return False
+    return True
 
 
 def _stage_client_datapack_once():
@@ -1047,10 +997,7 @@ def _stage_client_datapack_once():
     download from every test's freshly-built server. testingclient
     removes this dir at the end of its run, hence the per-call
     stage. Idempotent — safe to call from every case."""
-    bin_path = _client_binary()
-    if bin_path is None:
-        return
-    client_dir = os.path.dirname(bin_path)
+    client_dir = CLIENT_BUILD
     internal = os.path.join(client_dir, "datapack", "internal")
     if os.path.isdir(internal) or os.path.islink(internal):
         return
@@ -1079,37 +1026,21 @@ def _spawn_logged_in_client(server, character_name, timeout_s=25):
     detail_or_tail is non-empty (last ~20 stdout lines) only when the
     client failed to reach the map — caller can surface it in the
     log_fail detail so a regression has actionable trace."""
-    bin_path = _client_binary()
-    if bin_path is None:
-        return None, None, "skip (qtcpu800x600 client not built — run testingclient.py first)"
     _stage_client_datapack_once()
-    # Clean QSettings between spawns. Qt's QSettings caches the last
-    # used `login=` per server (see [Xml-IP-PORT] section). qtcpu800x600
-    # mainwindow.cpp:1133-1145 only honours --character as the LOGIN
-    # when lineEditLogin is empty; a cached login causes subsequent
-    # spawns to log in as the PREVIOUS character's account, where
-    # the new --character name is missing from the character list,
-    # and the auto-create path (BaseWindowLoad.cpp:786) only fires
-    # for an empty list — so the client stalls on the character-
-    # select screen and never reaches the map. Wiping the
-    # per-server section before each spawn forces a fresh login.
-    qsettings = "/home/user/.config/CatchChallenger/client-qtcpu800x600.conf"
-    try:
-        if os.path.isfile(qsettings):
-            os.unlink(qsettings)
-    except OSError:
-        pass
+    # A new HOME per spawn, never the operator's: the client remembers the login
+    # of each server, the next character would use the account of the previous one.
+    home = tempfile.mkdtemp(prefix="home-", dir=CLIENT_BUILD)
     env = os.environ.copy()
+    env.update({"HOME": home, "XDG_DATA_HOME": os.path.join(home, "share"),
+                "XDG_CONFIG_HOME": os.path.join(home, "config"),
+                "XDG_CACHE_HOME": os.path.join(home, "cache")})
     env["QT_QPA_PLATFORM"] = "offscreen"
-    args = [bin_path,
+    args = [CLIENT_BIN,
             "--host", "127.0.0.1", "--port", str(server.port),
             "--autologin", "--character", character_name,
             "--closewhenonmap"]
-    # Serialise on the per-client settings file — Qt's QSettings is
-    # not safe across concurrent processes sharing the same file.
-    _CLIENT_SPAWN_LOCK.acquire()
     proc = subprocess.Popen(
-        args, cwd=os.path.dirname(bin_path),
+        args, cwd=CLIENT_BUILD,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
         preexec_fn=_client_preexec)
     reached = [False]
@@ -1130,12 +1061,6 @@ def _spawn_logged_in_client(server, character_name, timeout_s=25):
         if reached[0] or proc.poll() is not None:
             break
         time.sleep(0.2)
-    # Release immediately after the wait — _stop_client is the caller's
-    # responsibility but it doesn't need the lock.
-    try:
-        _CLIENT_SPAWN_LOCK.release()
-    except RuntimeError:
-        pass
     tail = ""
     if not reached[0]:
         # Concise tail so the failure detail is actionable without
@@ -1176,8 +1101,6 @@ def case_dupe_by_lag(server):
     tools/bot-test-connect-to-gameserver-cli/ as the starting
     point."""
     p1, ok1, tail1 = _spawn_logged_in_client(server, "DupePlayerA")
-    if tail1 and tail1.startswith("skip "):
-        return None, tail1
     p2, ok2, tail2 = _spawn_logged_in_client(server, "DupePlayerB")
     try:
         if not ok1 or not ok2:
@@ -1201,8 +1124,6 @@ def case_wall_walk(server):
     Verifies the prerequisite: server accepts a real client and
     serves the map without crashing during play."""
     p, ok, tail = _spawn_logged_in_client(server, "WallWalker")
-    if tail and tail.startswith("skip "):
-        return None, tail
     try:
         if not ok:
             return False, (f"wall_walk: client never reached map; "
@@ -1223,8 +1144,6 @@ def case_trade_in_combat(server):
     sessions without crashing, which is the foundation every
     trade-related test needs."""
     p1, ok1, tail1 = _spawn_logged_in_client(server, "TraderA")
-    if tail1 and tail1.startswith("skip "):
-        return None, tail1
     p2, ok2, tail2 = _spawn_logged_in_client(server, "TraderB")
     try:
         if not ok1 or not ok2:
@@ -1409,6 +1328,9 @@ def main():
         log_fail("backend-selection", "no usable backend")
         return 1
 
+    if not build_client():
+        return 1
+
     servers = []
     for backend_id, db_def, port, _cli, _sub in chosen:
         binary = build_server(backend_id, db_def)
@@ -1436,10 +1358,7 @@ def main():
     #       server; they don't need a working multi-step protocol.
     #    b) Real-client pass — dupe_by_lag / wall_walk /
     #       trade_in_combat spawn the qtcpu800x600 client serially.
-    #       Each spawn also wipes ~/.config/CatchChallenger/...
-    #       (see _spawn_logged_in_client) so the cached login from
-    #       the previous spawn doesn't pin the next client to the
-    #       wrong account.
+    #       Each spawn has its own HOME (see _spawn_logged_in_client).
     fuzz_cases = [
         ("flood_login",          case_flood_login),
         ("malformed_huge",       case_malformed_huge_packet),

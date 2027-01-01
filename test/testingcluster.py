@@ -1156,7 +1156,8 @@ def cmake_configure_and_build(subdir, build_dir, extra_flags):
         return False, f"cmake configure {subdir} failed (rc={p.returncode})\n" + \
                       p.stdout.decode(errors="replace")[-1500:]
     p = subprocess.run(
-        ["cmake", "--build", build_dir, "-j", NPROC],
+        ["nice", "-n", "19", "ionice", "-c", "3",
+         "cmake", "--build", build_dir, "-j", NPROC],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if p.returncode != 0:
         return False, f"cmake build {subdir} failed (rc={p.returncode})\n" + \

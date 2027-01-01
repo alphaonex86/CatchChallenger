@@ -616,6 +616,14 @@ def configure_timeout_for(label):
     return CONFIGURE_TIMEOUT_DEFAULT
 
 
+def build_jobs_args():
+    """Arguments of cmake --build on a node. The containers share the CPU of this
+    host and build together: share its cores, and start nothing more once the
+    load (the one of the host, seen from inside) reaches them."""
+    nodes = max(1, len(REMOTE_NODES))
+    return f"-j$(( $(nproc) * 2 / {nodes} + 1 )) -- -l$(nproc)"
+
+
 def compile_timeout_for(label):
     """Per-node cmake compile timeout. Read from `cmake_compile_timeout`
     in remote_nodes.json; defaults to COMPILE_TIMEOUT_DEFAULT (600s)."""
@@ -965,10 +973,6 @@ def _build_pro_remote(host, port, cmake, pro_rel, label, use_mold,
                 "PATH=\"$(for d in /usr/lib/llvm/*/bin /usr/lib/llvm-*/bin; "
                 "do [ -x \"$d/ld.lld\" ] && printf '%s:' \"$d\"; done)$PATH\" "
             )
-    nice_prefix = (
-        "NICE=\"\"; command -v nice >/dev/null && NICE=\"nice -n 19\"; "
-        "command -v ionice >/dev/null && NICE=\"$NICE ionice -c 3\"; "
-    )
     # Some nodes (x86-lxc) ship a small (2 GB) tmpfs at /tmp that fills up
     # under -j32 parallel debug compiles — cc1plus writes per-TU .s
     # spills there and aborts with "No space left on device".  Redirect
@@ -1058,7 +1062,7 @@ def _build_pro_remote(host, port, cmake, pro_rel, label, use_mold,
     # specific subdir's CMakeLists.txt (each binary is its own project).
     cmake_source = f"{remote_dir}/sources/{source_subdir}"
     configure_cmd = (
-        f"mkdir -p {build_dir} && {mkdir_ccache}{tmp_prefix}{nice_prefix}"
+        f"mkdir -p {build_dir} && {mkdir_ccache}{tmp_prefix}{_ch.NICE_SHELL}"
         f"{linker_path_prefix}{ccache_env}$NICE {cmake} {gen_args}-S {cmake_source} -B {build_dir} "
         f"-DCMAKE_BUILD_TYPE=Debug {pic_args}{lib_args}{flag_args} {define_opts} {cxx_arg} {mold_arg} "
         f"2>&1"
@@ -1085,8 +1089,8 @@ def _build_pro_remote(host, port, cmake, pro_rel, label, use_mold,
                     f"on {host}:{port} (node busy or unreachable)")
         return (name, False, f"configure rc={rc} on {host}:{port}")
     build_cmd = (
-        f"{tmp_prefix}{nice_prefix}"
-        f"{linker_path_prefix}{ccache_env}$NICE {cmake} --build {build_dir} --target {target} -j$(nproc) 2>&1"
+        f"{tmp_prefix}{_ch.NICE_SHELL}"
+        f"{linker_path_prefix}{ccache_env}$NICE {cmake} --build {build_dir} --target {target} {build_jobs_args()} 2>&1"
     )
     rc, out = _ssh_cmd(host, port, build_cmd,
                        timeout=compile_timeout_for(label),
@@ -1252,7 +1256,8 @@ def build_server_via_make(pro_rel, build_dir, label,
         if p.returncode != 0:
             return p.returncode, p.stdout.decode(errors="replace")
         nproc = os.cpu_count() or 4
-        p = subprocess.run(["cmake", "--build", build_dir,
+        p = subprocess.run(["nice", "-n", "19", "ionice", "-c", "3",
+                            "cmake", "--build", build_dir,
                             "--target", target, "-j", str(nproc + 1)],
                            timeout=timeout,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)

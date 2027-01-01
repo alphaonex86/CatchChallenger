@@ -263,6 +263,9 @@ def build_server():
 # + datapack + drivers live on an mtools-built FAT16 data disk; DOSLFN.COM
 # gives DJGPP the long filenames the datapack needs (informations.xml, ...).
 _DATAPACK_RUNTIME_EXCLUDE = (".git", "music", "README.md")
+# The server takes the first folder of map/main/ when none is set: the generated
+# world, hundreds of maps, too many for the FAT16 of the guest.
+MAIN_DATAPACK_CODE = "test"
 
 
 def _qemu_runtime_available():
@@ -282,10 +285,13 @@ def _qemu_runtime_available():
     return missing
 
 
-def _dp_ignore(_d, names):
+def _dp_ignore(directory, names):
     out = []
+    main_codes = directory.endswith(os.path.join("map", "main"))
     for n in names:
-        if n in _DATAPACK_RUNTIME_EXCLUDE or n.endswith((".ogg", ".opus", ".po", ".ts")):
+        if main_codes and n != MAIN_DATAPACK_CODE:
+            out.append(n)
+        elif n in _DATAPACK_RUNTIME_EXCLUDE or n.endswith((".ogg", ".opus", ".po", ".ts")):
             out.append(n)
     return out
 
@@ -391,6 +397,7 @@ def run_under_qemu_and_connect():
                 f'    <server-port value="{DOS_SERVER_PORT}"/>\n'
                 '    <server-ip value=""/>\n'
                 '    <automatic_account_creation value="true"/>\n'
+                f'    <content>\n        <mainDatapackCode value="{MAIN_DATAPACK_CODE}"/>\n    </content>\n'
                 '</configuration>\n')
 
     log_info("staging datapack (with images, minus audio/docs) for client render")
@@ -431,6 +438,9 @@ def run_under_qemu_and_connect():
                  + "; connecting native client via slirp")
         cenv = os.environ.copy()
         cenv["QT_QPA_PLATFORM"] = "offscreen"
+        cenv["HOME"] = os.path.join(work, "home")      # never the operator's
+        for xdg in ("DATA", "CONFIG", "CACHE"):
+            cenv[f"XDG_{xdg}_HOME"] = os.path.join(work, "home", xdg.lower())
         cargs = [CLIENT_CPU_BIN, "--host", "127.0.0.1", "--port", str(DOS_SERVER_PORT),
                  "--autologin", "--character", "PlayerCPU", "--closewhenonmap"]
         rc, out = run_cmd(cargs, os.path.dirname(CLIENT_CPU_BIN),

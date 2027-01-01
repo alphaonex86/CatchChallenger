@@ -200,7 +200,7 @@ def osx_run(cmd, timeout=COMPILE_TIMEOUT):
                f". {shlex.quote(OSX_ENV_SH)} >/dev/null 2>&1; "
                f"export PATH={shlex.quote(OSX_OSXCROSS_BIN)}:$PATH "
                f"CCACHE_DIR={shlex.quote(OSX_PREFIX + '/ccache')}; " + cmd)
-    args = ["bash", "-c", wrapped]
+    args = ["nice", "-n", "19", "ionice", "-c", "3", "bash", "-c", wrapped]
     diagnostic.record_cmd(args, None)
     try:
         p = subprocess.run(args, timeout=timeout,

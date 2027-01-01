@@ -680,7 +680,7 @@ def build_android_apk(pro_file, build_dir, label):
             print(out[-2000:])
         return None
     log_info(f"android cmake --build -j{NPROC} {label}")
-    build_args = ["cmake", "--build", build_dir, "--target", target, "-j", NPROC]
+    build_args = ["nice", "-n", "19", "ionice", "-c", "3", "cmake", "--build", build_dir, "--target", target, "-j", NPROC]
     rc, out = run_cmd(build_args, build_dir, env=env)
     if rc != 0:
         if shutil.which("ccache"):

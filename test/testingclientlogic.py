@@ -44,13 +44,12 @@ COMPILE_TIMEOUT = 300
 # valgrind so the cap still leaves room.
 RUN_TIMEOUT     = 60
 
-# 16 MiB peak RSS per user brief. RLIMIT_AS would also include the
-# loader / libc / libstdc++ shared mappings (~30 MiB on x86_64 alone)
-# and the exec'd binary couldn't even start. Instead we measure peak
-# RSS via getrusage(RUSAGE_CHILDREN) after the child exits and fail
-# the run if it exceeded the cap. (Skipped under valgrind, which
-# inflates RSS 5-10×.)
-RUN_PEAK_RSS_CAP_KB = 16 * 1024
+# 16 MiB per user brief, of the memory the tested code allocates: RLIMIT_DATA
+# leaves out the pages of the shared libraries. The peak RSS counted them, an
+# EMPTY Qt program is at 11.5 MiB and each update of Qt or of the libc moves it.
+# Not under valgrind nor a sanitizer, their own memory is private data too.
+RUN_DATA_CAP_KB = 16 * 1024
+DATA_CAPPED = not diagnostic.is_valgrind(DIAG) and not diagnostic.is_sanitize(DIAG)
 
 NICE_PREFIX = ["nice", "-n", "19", "ionice", "-c", "3"]
 NICE_PREFIX_RUNTIME = []
@@ -162,14 +161,15 @@ def build_project(pro_file, build_dir, label):
 
 
 def _apply_child_rlimits():
-    """preexec_fn for the test child: 60s CPU. Memory cap is enforced
-    post-exit via /usr/bin/time -v parse (RLIMIT_AS would block exec
-    of even a minimal C++ binary because shared lib mappings alone
-    exceed 16 MiB on x86_64). Gated on --valgrind absence."""
+    """preexec_fn for the test child: 60s CPU, and RUN_DATA_CAP_KB of memory:
+    an allocation over it fails, the binary aborts on std::bad_alloc."""
     try:
         if not diagnostic.is_valgrind(DIAG):
             resource.setrlimit(resource.RLIMIT_CPU,
                                (RUN_TIMEOUT, RUN_TIMEOUT + 30))
+        if DATA_CAPPED:
+            resource.setrlimit(resource.RLIMIT_DATA,
+                               (RUN_DATA_CAP_KB * 1024, RUN_DATA_CAP_KB * 1024))
     except Exception as exc:
         try:
             os.write(2, f"[testingclientlogic] preexec rlimit failed: {exc!r}\n".encode())
@@ -197,7 +197,7 @@ def run_binary():
     else:
         cmd = NICE_PREFIX_RUNTIME + wrapper + [binary]
     diagnostic.record_cmd(cmd, BUILD_DIR)
-    log_info(f"running: {BIN_NAME} (timeout={timeout}s, peak_rss_cap={RUN_PEAK_RSS_CAP_KB} KiB)")
+    log_info(f"running: {BIN_NAME} (timeout={timeout}s, data_cap={RUN_DATA_CAP_KB} KiB)")
     started = time.monotonic()
     try:
         p = subprocess.run(cmd, cwd=BUILD_DIR,
@@ -245,10 +245,12 @@ def run_binary():
         any_fail = True
     else:
         log_info(f"binary exited 0 in {elapsed:.2f}s, peak_rss={peak_rss_kb} KiB")
-    if not diagnostic.is_valgrind(DIAG) and peak_rss_kb > RUN_PEAK_RSS_CAP_KB:
-        log_fail("memory_budget",
-                 f"peak_rss={peak_rss_kb} KiB > cap={RUN_PEAK_RSS_CAP_KB} KiB")
-        any_fail = True
+    if DATA_CAPPED:
+        if "bad_alloc" in err_text:
+            log_fail("memory_budget", f"allocated more than {RUN_DATA_CAP_KB} KiB")
+            any_fail = True
+        else:
+            log_pass("memory_budget", f"allocated less than {RUN_DATA_CAP_KB} KiB")
     return not any_fail
 
 

@@ -83,33 +83,19 @@ for _a in "$@"; do
     esac
 done
 
-# Pre-run cleanup: drop the previous run's transient build trees + cluster
-# state to keep the tmpfs from saturating, BUT preserve the JSON
-# bookkeeping (all.log, failed.json[.lock], time.json, monitor.json,
-# testing-individual-time.json) and the previous run's shipping
-# artifacts (catchchallenger-*.exe / .msi / .dmg / .apk / .aab) so the
-# tmpfs root always shows the operator at least the last run's outcome.
-# (Neither ccache NOR the datapack cache live here any more — both are on
-# persistent disk, see CCACHE_ROOT / LOCAL_CACHE_ROOT; a stale tmpfs
-# cc-datapack from the old layout is now intentionally swept.) The
-# per-script atexit hook in
-# test/cleanup_helpers.py also tears down on successful exit, but doing
-# the sweep here too lets the operator skip a stale post-mortem run
-# without re-running the whole matrix.
-find /mnt/data/perso/tmpfs/ -mindepth 1 -maxdepth 1 \
-     ! -name 'all.log' \
-     ! -name 'failed.json' \
-     ! -name 'failed.json.lock' \
-     ! -name 'time.json' \
-     ! -name 'monitor.json' \
-     ! -name 'testing-individual-time.json' \
-     ! -name 'testing-time-donut.svg' \
-     ! -name 'catchchallenger-*.exe' \
-     ! -name 'catchchallenger-*.msi' \
-     ! -name 'catchchallenger-*.dmg' \
-     ! -name 'catchchallenger-*.apk' \
-     ! -name 'catchchallenger-*.aab' \
-     -exec rm -rf {} + 2>/dev/null || true
+# The tmpfs is SHARED with other programs and sessions: a sweep removes what the
+# harness itself creates there, by name, never "everything but". A testing*.py
+# writing a new name at the tmpfs root adds it here.
+sweep_own_scratch() {
+    local root="$1" name
+    [ -n "$root" ] && [ -d "$root" ] || return 0
+    for name in cc-build cc-nginx-gateway cc-nginx-websocket cluster clustersec \
+                datapack-cpp git catchchallenger.sqlite3; do
+        if [ -e "$root/$name" ]; then
+            rm -rf "${root:?}/$name" || echo "[all.sh] unable to remove $root/$name" >&2
+        fi
+    done
+}
 
 cd "$(dirname "$0")"
 
@@ -191,40 +177,7 @@ if [ "$ONLY_FAILED" = "1" ] && [ ! -f "$FAILED_JSON" ]; then
     exit 0
 fi
 
-# Pre-run cleanup: drop transient build artefacts but keep cc-datapack/
-# (expensive to rebuild, nothing run-specific in it). ccache now lives on
-# persistent disk (CCACHE_ROOT), outside this tmpfs, so it survives anyway.
-# time.json + monitor.json are preserved across the wipe; truncated
-# explicitly below unless --onlyfailed (where we append).
-# Under --onlyfailed we also preserve failed.json — testing*.py reads
-# it to know which cases to re-run.
-EXTRA_KEEP=()
-if [ "$ONLY_FAILED" = "1" ]; then
-    EXTRA_KEEP+=(-not -path "$FAILED_JSON")
-fi
-find "$TMPFS_ROOT/" -mindepth 1 \
-     -not -path "$LOCAL_CACHE_ROOT*" \
-     -not -path "$CCACHE_ROOT*" \
-     -not -path "$TIME_JSON" \
-     -not -path "$MONITOR_JSON" \
-     -not -path "$TMPFS_ROOT/profile*" \
-     "${EXTRA_KEEP[@]}" \
-     -type f -delete 2>/dev/null
-EXTRA_KEEP_NAME=()
-if [ "$ONLY_FAILED" = "1" ]; then
-    EXTRA_KEEP_NAME+=(-not -name "$(basename "$FAILED_JSON")")
-fi
-# Keep profile/ across runs too: --profile artefacts (callgrind.out.* /
-# massif.out.* / perf.data.*) accumulate there with unique names, so the
-# operator can still inspect a prior profile run after a later plain run.
-find "$TMPFS_ROOT/" -mindepth 1 -maxdepth 1 \
-     -not -name "$(basename "$LOCAL_CACHE_ROOT")" \
-     -not -name "$(basename "$CCACHE_ROOT")" \
-     -not -name "$(basename "$TIME_JSON")" \
-     -not -name "$(basename "$MONITOR_JSON")" \
-     -not -name "profile" \
-     "${EXTRA_KEEP_NAME[@]}" \
-     -exec rm -rf {} + 2>/dev/null
+sweep_own_scratch "$TMPFS_ROOT"
 
 if [ "$ONLY_FAILED" = "0" ]; then
     # Full run: wipe failed.json so every testing*.py executes its
@@ -632,32 +585,8 @@ if [ "$FAILED" = "1" ]; then
     fi
     exit 1
 else
-    # All tests passed → final sweep so the tmpfs root holds only:
-    #   - shipping artifacts (catchchallenger-*.exe/.msi/.apk/.aab/.dmg)
-    #   - bookkeeping JSON (all.log, failed.json[.lock], time.json,
-    #     monitor.json, testing-individual-time.json)
-    #   - cc-datapack (staged datapack cache, expensive to rebuild)
-    # (ccache is kept warm too but lives on persistent disk, not here.)
-    # Anything else (transient build trees, datapack staging, cluster
-    # state, nginx config) is removed.
-    if [ -n "$TMPFS_ROOT" ] && [ -d "$TMPFS_ROOT" ]; then
-        echo -e "\n${CYAN}[all.sh] sweep tmpfs root → keep artifacts + JSON + cc-datapack${RESET}"
-        find "$TMPFS_ROOT/" -mindepth 1 -maxdepth 1 \
-             ! -name 'cc-datapack' \
-             ! -name 'all.log' \
-             ! -name 'failed.json' \
-             ! -name 'failed.json.lock' \
-             ! -name 'time.json' \
-             ! -name 'monitor.json' \
-             ! -name 'testing-individual-time.json' \
-             ! -name 'testing-time-donut.svg' \
-             ! -name 'catchchallenger*.exe' \
-             ! -name 'catchchallenger*.msi' \
-             ! -name 'catchchallenger*.dmg' \
-             ! -name 'catchchallenger*.apk' \
-             ! -name 'catchchallenger*.aab' \
-             -exec rm -rf {} + 2>/dev/null
-    fi
+    # All tests passed: the shipping artifacts and the JSON/log bookkeeping stay.
+    sweep_own_scratch "$TMPFS_ROOT"
     echo -e "\n${GREEN}All tests PASSED.${RESET}"
     exit 0
 fi

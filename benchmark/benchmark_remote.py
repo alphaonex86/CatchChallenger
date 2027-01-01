@@ -38,6 +38,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "..", "test"))
 import soname_compat as _soname_compat
 import clock_sync as _clock_sync
+from cmd_helpers import NICE_SHELL
 
 
 REPO_ROOT = bh.REPO_ROOT
@@ -731,8 +732,8 @@ def build_on_compile_node(compile_node, cmake_src_subdir, build_subdir,
         defs.append("-DCMAKE_C_COMPILER_LAUNCHER=ccache")
         defs.append("-DCMAKE_CXX_COMPILER_LAUNCHER=ccache")
 
-    cfg_cmd = (f"mkdir -p {shlex.quote(bld)} && "
-               f"cmake -S {shlex.quote(src)} -B {shlex.quote(bld)} "
+    cfg_cmd = (f"mkdir -p {shlex.quote(bld)} && {NICE_SHELL}"
+               f"$NICE cmake -S {shlex.quote(src)} -B {shlex.quote(bld)} "
                f"{ninja} -DCMAKE_BUILD_TYPE=Release {' '.join(defs)}")
     rc, sout, serr = ssh_run(user, host, port, cfg_cmd,
                              timeout=CMAKE_CONFIGURE_TIMEOUT)
@@ -759,7 +760,7 @@ def build_on_compile_node(compile_node, cmake_src_subdir, build_subdir,
     if libs and exec_node is not None and exec_node.get("label"):
         bh.LIBS_BY_NODE[exec_node["label"]] = libs
 
-    build_cmd = f"cmake --build {shlex.quote(bld)} -j$(nproc)"
+    build_cmd = f"{NICE_SHELL}$NICE cmake --build {shlex.quote(bld)} -j$(nproc)"
     if target:
         build_cmd += f" --target {shlex.quote(target)}"
     rc, sout, serr = ssh_run(user, host, port, build_cmd,
