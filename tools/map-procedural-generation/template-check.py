@@ -35,6 +35,7 @@ import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import franchise_denylist
+render_tmx = __import__("render-tmx")
 
 try:
     import zstandard
@@ -351,6 +352,23 @@ def check_property_case(path, text, fixes):
                 text = text.replace('<property name="' + name + '"',
                                     '<property name="' + canonical + '"')
     return text
+
+
+def check_stray_strip(path, problems):
+    """A strip one pixel wide apart from the building: the edge of ANOTHER
+    drawing of the sheet, copied with an empty looking tile. In game it is a
+    line in the air, and a wall."""
+    picture = render_tmx.render(path)
+    empty = render_tmx.BACKGROUND
+    drawn = [False]
+    for x in range(picture.width):
+        column = picture.crop((x, 0, x + 1, picture.height))
+        drawn.append(column.getcolors() != [(picture.height, empty)])
+    drawn.append(False)
+    for x in range(1, len(drawn) - 1):
+        if drawn[x] and not drawn[x - 1] and not drawn[x + 1]:
+            problems.append((path, "strip one pixel wide apart from the "
+                             "building at x=%d" % (x - 1)))
 
 
 def check_group_visibility(path, text, fixes):
@@ -903,6 +921,9 @@ def main():
             if len(exteriors) > 1:
                 problems.append((folder, "more than one exterior tmx: " +
                                  str(exteriors)))
+            if not decoration:
+                for tmx in exteriors:
+                    check_stray_strip(os.path.join(folder, tmx), problems)
             for tmx in exteriors + floors:
                 path = os.path.join(folder, tmx)
                 text = open(path, encoding="utf-8").read()

@@ -29,6 +29,8 @@ FLIP_HORIZONTAL = 0x80000000
 FLIP_VERTICAL = 0x40000000
 FLIP_DIAGONAL = 0x20000000
 FLIP_MASK = FLIP_HORIZONTAL | FLIP_VERTICAL | FLIP_DIAGONAL
+# dark grey: an EMPTY cell is obvious instead of blending into a black page
+BACKGROUND = (32, 32, 40, 255)
 
 
 def decode_layer_data(data_element, width, height):
@@ -140,10 +142,8 @@ def render(tmx_path, wanted_layers=None, grid=False, region=None):
                 break
         return found
 
-    # a dark grey background makes an EMPTY cell obvious instead of blending
-    # into a black page
     region_x, region_y, region_width, region_height = region or (0, 0, width, height)
-    canvas = Image.new("RGBA", (region_width * tile_width, region_height * tile_height), (32, 32, 40, 255))
+    canvas = Image.new("RGBA", (region_width * tile_width, region_height * tile_height), BACKGROUND)
     tile_cache = {}
 
     # tile layers in file order, WalkBehind (above the player) drawn last

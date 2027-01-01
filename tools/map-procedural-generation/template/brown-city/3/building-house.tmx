@@ -7,17 +7,17 @@
  <tileset firstgid="1795" source="../../../tileset/building/building2.tsx"/>
  <layer id="4" name="OnGrass" width="6" height="6">
   <data encoding="base64" compression="zlib">
-   eJwtysEVgjAARMEkHiwDMUgbohRiqQIWEsFCZHzxMG8Pf0sM4cnEzMKLL4U3KxsfmlRbsJHEgWuq7UTLmczj3wZu3Bl/n6MPmY4LPTu9zg7j
+   eNotytsNgCAMRuHSF8ZQvMzhZRFGFVwEdRE9piX50uT8tCByoKDixP9ebsOFG4/3Tm0TboCq9UVt65EweM9q24oNu/cU+YMRE+Zo/QP0jgyf
   </data>
  </layer>
  <layer id="1" name="Collisions" width="6" height="6">
   <data encoding="base64" compression="zlib">
-   eJxtzUsKg0AQRdHWSYNR/CX+Tdyb2WmW4kY8kKEWHAru5P2ScHuHnsUQHuQU8d9Lv6KmoeXJi46egZGJmYWVNx829vS6+dVOgUsE4w==
+   eNo7zMiAFTwGinOxMzBwAzEPEPOyQ8T5gbQAEAsCsRAQC0PFRYG0GBCLA7EEEEtCxaWBtAwQywKxHBDLQ8WTmbDbCwBszgQa
   </data>
  </layer>
  <layer id="2" name="WalkBehind" width="6" height="6">
   <data encoding="base64" compression="zlib">
-   eJwtydcNgFAMQ9EQSuCHFSiLPGARyiKUxeGKxNKRJTs3kQIlKhhqNHgzJyp/WvPu1PUYMMaf1E2YscS+qtuw44j9VHfhxoMPBJII3w==
+   eNpjZmdgYAFiViBmA2J2IAYBTiD9nxGCGZgYUIA8EwQrALEikpw9EwQ7ALEjkng8EwQnAHEikng9EwQ3AHEjVBwAz6EHaw==
   </data>
  </layer>
  <objectgroup id="3" name="Moving">
