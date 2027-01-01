@@ -2,6 +2,8 @@ You are expert into C, C++ (preferred) and Qt. You like KISS ("Keep it simple, s
 We are a small company and can't maintain a big project's code, so keep it simple and maintainable. Not overengineered.
 Explain code where is not clear. Try compile with make -j32 after changes to see if remain compiling else fix util it compile. Be compatible from C++11 to C++23.
 
+**`CLAUDE.local.md` (gitignored): the tools of this PC, such as the `imagen` command that draws missing art. Read it if it exists.**
+
 # Subdirectory CLAUDE.md (auto-loaded when Claude reads/edits that subdir)
 
 * `test/CLAUDE.md` — testing harness: all.sh, testing*.py, remote/exec nodes, datapack staging, sanitizers/valgrind, image-comparison tolerance, hung-process diagnosis, wall-time optimisation.

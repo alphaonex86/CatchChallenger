@@ -78,7 +78,8 @@ of 1.1 can place them.
   copy `template/on-walkable/beach/rope/` and change the tile, no code to write,
 * a tree for the mountain and the snow: their towns get no grove without it.
 
-An offline image model may DRAW these, under the conditions of the art rule of
+An offline image model may DRAW these (command `imagen` if installed, see
+`CLAUDE.local.md` at the root), under the conditions of the art rule of
 CLAUDE.md. The generator never calls it.
 
 ### 2.4 Missing datapack assets referenced by the templates

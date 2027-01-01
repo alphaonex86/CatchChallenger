@@ -276,3 +276,6 @@ server/cli/esp32/sdkconfig.old
 server/cli/esp32/build/
 
 .claude/
+
+# ── Notes about the tools of one PC ─────────────────────────────────────────
+/CLAUDE.local.md
