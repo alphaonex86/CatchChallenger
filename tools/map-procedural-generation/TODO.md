@@ -69,14 +69,12 @@ An architecture change is what is wanted here (roof shape, floors, porch, shop
 front...), not a colour change.
 
 ### 2.2 Town furniture
-No template exists for: benches, fences, wells, market stalls,
-statues, fountains. Drawn as a small tmx like `on-walkable/flower/bed/bed.tmx`, the decoration pass
+No template exists for: fences, wells, statues. Drawn as a small tmx like `on-walkable/flower/bed/bed.tmx`, the decoration pass
 of 1.1 can place them.
 
 ### 2.3 Small details
-* a SHELL (and a starfish...) for the beach: no sheet holds one. Drawn as a 1x1 tmx,
-  copy `template/on-walkable/beach/rope/` and change the tile, no code to write,
-* a tree for the mountain and the snow: their towns get no grove without it.
+* a starfish... for the beach. Drawn as a 1x1 tmx, copy
+  `template/on-walkable/beach/shell/` and change the tile, no code to write.
 
 An offline image model may DRAW these (command `imagen` if installed, see
 `CLAUDE.local.md` at the root), under the conditions of the art rule of

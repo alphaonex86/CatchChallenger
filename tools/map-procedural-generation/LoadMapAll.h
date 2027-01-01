@@ -263,6 +263,7 @@ public:
         std::vector<TerrainRule> terrains;
         std::vector<std::string> cityTypes;
         bool alongStreet;//lined up along the streets of a town instead of anywhere
+        bool streetFront;//its whole foot just above a street of the town, facing it
         //customRand() stream of THIS template: its own how-use.ini path relative
         //to the binary ("template/sea/cargo-ship/how-use.ini"). Not a literal, but
         //still a fixed IDENTITY — one asset on disk, one stream — which is the
@@ -279,6 +280,9 @@ public:
     };
     //read template/<folder>/how-use.ini; use.valid stays false when it is absent
     static TemplateUse readTemplateUse(const QString &folderPath);
+    //footX,footY: the bottom left cell of a template
+    static bool standsAboveStreet(const unsigned int * const map,const int mapWidth,const int mapHeight,
+                                  const int footX,const int footY,const int width);
     //Roll how-use.ini for one map: 0 when the template is not used here, else the
     //number of copies to try. seedText makes it deterministic per map+template.
     static unsigned int templateUseCount(const TemplateUse &use);

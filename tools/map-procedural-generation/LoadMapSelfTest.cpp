@@ -120,6 +120,20 @@ bool mapGeneratorSelfTest()
     }
     ok&=expect(facadeUse["a"]==2 && facadeUse["b"]==2 && facadeUse["c"]==2,"the facades come back in turn");
 
+    //a street of 2 cells on the rows 4 and 5, over the columns 4 to 11
+    unsigned int streets[8*4]={0};
+    unsigned int streetCell=2;
+    while(streetCell<6)
+    {
+        streets[streetCell+2*8]=CITY_AVENUE_CODE;
+        streetCell++;
+    }
+    ok&=expect(LoadMapAll::standsAboveStreet(streets,16,8,4,3,2),"a bench just above the street faces it");
+    ok&=expect(!LoadMapAll::standsAboveStreet(streets,16,8,3,3,2),"a bench with one foot beside the street does not");
+    ok&=expect(!LoadMapAll::standsAboveStreet(streets,16,8,4,2,2),"a bench away from the street does not");
+    ok&=expect(!LoadMapAll::standsAboveStreet(streets,16,8,4,4,2),"a bench is never on the street");
+    ok&=expect(!LoadMapAll::standsAboveStreet(streets,16,8,4,7,2),"nothing below the map");
+
     LoadMapAll::cities=savedCities;
     LoadMapAll::mapPathDirection=savedLinks;
     if(ok)

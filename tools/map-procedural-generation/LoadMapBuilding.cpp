@@ -654,6 +654,7 @@ LoadMapAll::TemplateUse LoadMapAll::readTemplateUse(const QString &folderPath)
     use.minCount=0;
     use.maxCount=0;
     use.alongStreet=false;
+    use.streetFront=false;
     const QString path=folderPath+"/how-use.ini";
     //the customRand() stream of this template, named after the file that
     //configures it. RELATIVE to the binary: an absolute path would make the world
@@ -677,8 +678,10 @@ LoadMapAll::TemplateUse LoadMapAll::readTemplateUse(const QString &folderPath)
     use.cityTypes=iniStringList(file.value("cityTypes",""));
     const QString along=file.value("along","").toString();
     use.alongStreet=(along=="street");
-    if(!along.isEmpty() && !use.alongStreet)
-        std::cerr << path.toStdString() << ": along=" << along.toStdString() << " unknown, only street is" << std::endl;
+    use.streetFront=(along=="street-front");
+    if(!along.isEmpty() && !use.alongStreet && !use.streetFront)
+        std::cerr << path.toStdString() << ": along=" << along.toStdString()
+                  << " unknown, only street and street-front are" << std::endl;
     file.endGroup();
     if(use.mapPercent>100)
     {

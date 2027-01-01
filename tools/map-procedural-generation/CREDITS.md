@@ -41,3 +41,4 @@ with the permission of its author or under a licence that accepts this use.
 Drawn by the CatchChallenger project: `terrain/*` (terra, t1, t2, t3, wood, animations),
 `building/building-small`, `indoor/inside-terra`, `indoor/inside-mobilier`,
 `indoor/inside-decoration`, `object/rename`, `marker/invisible`.
+`object/scenery`: made by the project with an offline image model, each drawing approved by the owner.

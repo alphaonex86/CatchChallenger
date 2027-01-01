@@ -4649,6 +4649,23 @@ static bool standsAlongStreet(const unsigned int * const map,const int mapWidth,
     return true;
 }
 
+bool LoadMapAll::standsAboveStreet(const unsigned int * const map,const int mapWidth,const int mapHeight,
+                                   const int footX,const int footY,const int width)
+{
+    static const int scale=2;
+    if(footX<0 || footY<0 || footX+width>mapWidth || footY+1>=mapHeight)
+        return false;
+    int x=footX;
+    while(x<footX+width)
+    {
+        if(map[x/scale+footY/scale*(mapWidth/scale)]==CITY_AVENUE_CODE
+                || map[x/scale+(footY+1)/scale*(mapWidth/scale)]!=CITY_AVENUE_CODE)
+            return false;
+        x++;
+    }
+    return true;
+}
+
 //every cell of the footprint and of the ring around it is walked by the player
 static bool reachedRing(const std::vector<unsigned char> &reached,const unsigned int worldWidth,
                         const unsigned int x,const unsigned int y,const int width,const int height)
@@ -4799,12 +4816,13 @@ void LoadMapAll::addTerrainDecorations(Tiled::Map &worldMap,const SettingsAll::S
                             const bool blocks=(variant.mapTemplate.tiledMap->layerAt(
                                                    variant.mapTemplate.baseLayerIndex)->name()=="Collisions");
                             const bool alongStreet=variant.use.alongStreet;
+                            const bool streetFront=variant.use.streetFront;
                             const unsigned int * const cityMap=roadData[chunkX+chunkY*setting.mapXCount];
-                            if(alongStreet && (!chunkIsCity || cityMap==NULL))
+                            if((alongStreet || streetFront) && (!chunkIsCity || cityMap==NULL))
                                 wanted=0;
                             std::vector<std::pair<int,int> > placedFoots;
                             const int freeWidth=(int)mapWidth-4-width,freeHeight=(int)mapHeight-4-height;
-                            const int triesMax=alongStreet?freeWidth*freeHeight:120;
+                            const int triesMax=(alongStreet || streetFront)?freeWidth*freeHeight:120;
                             int tries=0;
                             while(wanted>0 && tries<triesMax)
                             {
@@ -4820,6 +4838,9 @@ void LoadMapAll::addTerrainDecorations(Tiled::Map &worldMap,const SettingsAll::S
                                     if(valid && alongStreet)
                                         valid=standsAlongStreet(cityMap,(int)mapWidth,(int)mapHeight,
                                                                 localX,localY+height-1,height,placedFoots);
+                                    if(valid && streetFront)
+                                        valid=standsAboveStreet(cityMap,(int)mapWidth,(int)mapHeight,
+                                                                localX,localY+height-1,width);
                                     int cellY=0;
                                     while(cellY<height && valid)
                                     {
