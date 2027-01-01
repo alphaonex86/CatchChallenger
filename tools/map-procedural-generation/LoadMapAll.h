@@ -386,6 +386,9 @@ public:
     //the 2-tile wide way joining the borders of a road chunk; false when a border is not reached
     static bool routeRoadPath(const Tiled::Map &worldMap,const unsigned int &chunkX,const unsigned int &chunkY,
                               const SettingsAll::SettingsExtra &setting,std::vector<unsigned char> &path);
+    static void drawnRoadPaths(const SettingsAll::SettingsExtra &setting,std::vector<bool> &drawn);
+    static void plainRoadPath(const unsigned int &chunkX,const unsigned int &chunkY,const SettingsAll::SettingsExtra &setting,
+                              const std::vector<bool> &drawn,std::vector<unsigned char> &path);
     static void paintRoadPath(Tiled::Map &worldMap,const unsigned int &chunkX,const unsigned int &chunkY,
                               const SettingsAll::SettingsExtra &setting,const LoadMap::Terrain &terrain,
                               const std::set<const Tiled::Tile *> &hiddenOn,
@@ -435,6 +438,10 @@ public:
     };
     //one avenue ground per city SIZE (index = CityType)
     static CityGround cityGround[3];
+    //one per [building] streetTerrains rule, wins over the one of the size
+    static std::vector<CityGround> streetGround;
+    //the rule of that terrain, -1 = none
+    static int streetRule(const SettingsAll::SettingsExtra &setting,const std::string &terrain);
     //The HOLE a town is laid out in: the centered part of its chunk that holds the
     //avenue and every building, in chunk-local tiles. Everything outside stays
     //natural terrain and keeps its vegetation, which is what makes a small town
@@ -499,7 +506,8 @@ public:
         ChunkPass_sea=7,//addSeaContent: the islets of a lane
         ChunkPass_seaContent=8,//addSeaContent: sea decorations, their bot, swimmers
         ChunkPass_groves=9,//addCityGroves
-        ChunkPass_waterEncounter=10//waterEncounterXml
+        ChunkPass_waterEncounter=10,//waterEncounterXml
+        ChunkPass_roadPath=11//drawnRoadPaths
     };
     static void seedChunk(const unsigned int &seed, const unsigned int &chunkX, const unsigned int &chunkY,
                           const ChunkPass &pass);
@@ -624,7 +632,8 @@ public:
                                      const std::vector<unsigned char> &blocked,
                                      const std::vector<unsigned char> &swimmable,
                                      std::vector<unsigned char> &reached);
-    static const unsigned int closedSideTiles=4;//depth of that frame
+    //depth of that frame: what the player sees beyond their way is the wood, never the void
+    static const unsigned int closedSideTiles=8;
     //the trees may grow again along the sides no map is linked behind: the open ground
     //of a map ends on its forest, never on nothing
     static void growClosedSides(const Tiled::Map &worldMap,const SettingsAll::SettingsExtra &setting);
@@ -741,7 +750,8 @@ public:
     static QString emitRoadBotsForChunk(Tiled::Map &worldMap,
                                         const unsigned int &chunkTileX, const unsigned int &chunkTileY,
                                         const unsigned int &singleMapWidth, const unsigned int &singleMapHeight,
-                                        const RoadIndex &roadIndex, const SettingsAll::SettingsExtra &setting);
+                                        const RoadIndex &roadIndex, const SettingsAll::SettingsExtra &setting,
+                                        const std::vector<unsigned char> &reached);
     //scatter a few flavour townsfolk (text NPCs) on the open ground of every city,
     //so a town is not an empty field (owner feedback).
     static void addCityTownsfolk(Tiled::Map &worldMap, const SettingsAll::SettingsExtra &setting,

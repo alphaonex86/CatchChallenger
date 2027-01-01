@@ -10,6 +10,43 @@
 #include <QDebug>
 #include <QXmlStreamReader>
 
+static std::vector<std::string> commaList(const QString &list)
+{
+    std::vector<std::string> names;
+    const QStringList entries=list.split(",");
+    int index=0;
+    while(index<entries.size())
+    {
+        const std::string name=entries.at(index).trimmed().toStdString();
+        if(!name.empty())
+            names.push_back(name);
+        index++;
+    }
+    return names;
+}
+
+//"name->terrain,terrain;name2->..."
+static std::vector<std::pair<std::string,std::vector<std::string> > > terrainRules(const QSettings &settings,const char * const key)
+{
+    std::vector<std::pair<std::string,std::vector<std::string> > > rules;
+    const QStringList entries=settings.value(key,"").toString().split(";",Qt::SkipEmptyParts);
+    int index=0;
+    while(index<entries.size())
+    {
+        const QStringList sides=entries.at(index).split("->");
+        if(sides.size()==2 && !sides.at(0).trimmed().isEmpty())
+        {
+            const std::vector<std::string> terrains=commaList(sides.at(1).toLower());
+            if(!terrains.empty())
+                rules.push_back(std::pair<std::string,std::vector<std::string> >(sides.at(0).trimmed().toStdString(),terrains));
+        }
+        else
+            std::cerr << "[building] " << key << ": syntax error in " << entries.at(index).toStdString() << std::endl;
+        index++;
+    }
+    return rules;
+}
+
 bool SettingsAll::mergeSettings(const QString &source,QSettings &run,const bool &overriding)
 {
     QStringList files;
@@ -447,6 +484,7 @@ void SettingsAll::populateSettings(QSettings &settings, SettingsAll::SettingsExt
     config.roadExtraSpacePercentMax=settings.value("extraSpacePercentMax",65).toUInt();
     config.roadExtraSpacePercentVariance=settings.value("extraSpacePercentVariance",100).toUInt();
     config.roadPathTerrain=settings.value("pathTerrain","sand2").toString();
+    config.roadPathPercent=settings.value("pathPercent",50).toUInt();
     config.roadPathHiddenOn=settings.value("pathHiddenOn","sand").toString().split(",",Qt::SkipEmptyParts);
     config.roadGrassCrossingPercent=settings.value("grassCrossingPercent",50).toUInt();
     config.roadMountainGrassPercent=settings.value("mountainGrassPercent",25).toUInt();
@@ -504,18 +542,9 @@ void SettingsAll::populateSettings(QSettings &settings, SettingsAll::SettingsExt
         config.shopItems.push_back(2);
         config.shopItems.push_back(3);
     }
-    config.botSkins.clear();
-    {
-        const QStringList botSkinsList=settings.value("botSkins","franck,oldman,florist,farmer,smith,alphonse,captain").toString().split(",");
-        unsigned int indexSkin=0;
-        while(indexSkin<(unsigned int)botSkinsList.size())
-        {
-            const std::string skinName=botSkinsList.at(indexSkin).trimmed().toStdString();
-            if(!skinName.empty())
-                config.botSkins.push_back(skinName);
-            indexSkin++;
-        }
-    }
+    config.botSkins=commaList(settings.value("botSkins","franck,oldman,florist,farmer,smith,alphonse,captain").toString());
+    //empty: nobody on the water, never somebody who walks on it
+    config.swimmerSkins=commaList(settings.value("swimmerSkins","").toString());
     if(config.botSkins.empty())
         config.botSkins.push_back("bot");
     config.healSkin=settings.value("healSkin","oldgirl").toString().toStdString();
@@ -568,74 +597,10 @@ void SettingsAll::populateSettings(QSettings &settings, SettingsAll::SettingsExt
             indexType++;
         }
     }
-    config.cityTypeTerrains.clear();
-    {
-        //"type->terrainKeyword,terrainKeyword;type2->..."
-        const QStringList typeList=settings.value("cityTypeTerrains","").toString().split(";");
-        unsigned int indexType=0;
-        while(indexType<(unsigned int)typeList.size())
-        {
-            const QString &typeEntry=typeList.at(indexType).trimmed();
-            if(!typeEntry.isEmpty())
-            {
-                const QStringList typeSplit=typeEntry.split("->");
-                if(typeSplit.size()==2)
-                {
-                    const std::string typeName=typeSplit.at(0).trimmed().toLower().toStdString();
-                    std::vector<std::string> keywords;
-                    const QStringList keywordList=typeSplit.at(1).split(",");
-                    unsigned int indexKeyword=0;
-                    while(indexKeyword<(unsigned int)keywordList.size())
-                    {
-                        const std::string keyword=keywordList.at(indexKeyword).trimmed().toLower().toStdString();
-                        if(!keyword.empty())
-                            keywords.push_back(keyword);
-                        indexKeyword++;
-                    }
-                    if(!typeName.empty() && !keywords.empty())
-                        config.cityTypeTerrains.push_back(std::pair<std::string,std::vector<std::string> >(typeName,keywords));
-                }
-                else
-                    qDebug() << "Syntaxe error into cityTypeTerrains entry: " << typeEntry;
-            }
-            indexType++;
-        }
-    }
-    config.cityStyleTerrains.clear();
-    {
-        //"style-city->terrainKeyword,terrainKeyword;style2-city->..." : which
-        //template/<style>/ folder the houses of a city come from. A style with
-        //no rule here is only used as a random fallback.
-        const QStringList styleList=settings.value("cityStyleTerrains","").toString().split(";");
-        unsigned int indexStyle=0;
-        while(indexStyle<(unsigned int)styleList.size())
-        {
-            const QString &styleEntry=styleList.at(indexStyle).trimmed();
-            if(!styleEntry.isEmpty())
-            {
-                const QStringList styleSplit=styleEntry.split("->");
-                if(styleSplit.size()==2)
-                {
-                    const std::string styleName=styleSplit.at(0).trimmed().toStdString();
-                    std::vector<std::string> keywords;
-                    const QStringList keywordList=styleSplit.at(1).split(",");
-                    unsigned int indexKeyword=0;
-                    while(indexKeyword<(unsigned int)keywordList.size())
-                    {
-                        const std::string keyword=keywordList.at(indexKeyword).trimmed().toLower().toStdString();
-                        if(!keyword.empty())
-                            keywords.push_back(keyword);
-                        indexKeyword++;
-                    }
-                    if(!styleName.empty() && !keywords.empty())
-                        config.cityStyleTerrains.push_back(std::pair<std::string,std::vector<std::string> >(styleName,keywords));
-                }
-                else
-                    qDebug() << "Syntaxe error into cityStyleTerrains entry: " << styleEntry;
-            }
-            indexStyle++;
-        }
-    }
+    config.cityTypeTerrains=terrainRules(settings,"cityTypeTerrains");
+    //a style with no rule here is only used as a random fallback
+    config.cityStyleTerrains=terrainRules(settings,"cityStyleTerrains");
+    config.streetTerrains=terrainRules(settings,"streetTerrains");
     config.typeXml=settings.value("typeXml","").toString();
     if(!config.typeXml.isEmpty() && !config.gymTypeNames.empty())
     {

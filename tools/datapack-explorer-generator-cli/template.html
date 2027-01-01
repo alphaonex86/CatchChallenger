@@ -10,6 +10,25 @@
 		<link rel="stylesheet" type="text/css" media="screen" href="/css/datapack-explorer.min.css" />
 		<link rel="alternate" type="application/atom+xml" href="/rss_global.xml" title="All news" />
         <meta name="viewport" content="width=device-width" />
+        <style type="text/css">
+            .mapscreenshot img, .datapackscreenshot img, #partners img { max-width:100%; height:auto; }
+            .widetable { overflow-x:auto; }
+            @media screen and (max-width: 700px)
+            {
+                body { min-width:0; }
+                article { width:auto; margin:10px 0; padding:6px; border-radius:0; }
+                .menutext { padding:0 4px; }
+                #back_menu { height:auto; }
+                #back_menu table, #back_menu tbody { display:block; }
+                #back_menu tr { display:flex; flex-wrap:wrap; justify-content:center; height:auto; }
+                #back_menu td { padding:9px; }
+                .item_list { display:block; overflow-x:auto; width:fit-content; max-width:100%; box-sizing:border-box; }
+                .divfixedwithlist { height:auto; }
+                footer { height:auto; }
+                #partners, #partners tbody { display:block; margin:0; }
+                #partners tr { display:flex; flex-wrap:wrap; justify-content:center; }
+            }
+        </style>
         <meta name="Language" content="en" />
         <meta http-equiv="content-language" content="english" />
 	</head>
@@ -51,7 +70,7 @@
 						<td><a href="/official-server/datapack-explorer/monsters.html">Monsters</a></td>
 						<td><a href="/official-server/datapack-explorer/items.html">Items</a></td>
 						<td><a href="/official-server/datapack-explorer/crafting.html">Crafting</a></td>
-						<td><a href="/official-server/datapack-explorer/industries.html">Industries</a></td>
+						${INDUSTRIES}
 						<td><a href="/official-server/datapack-explorer/quests.html">Quests</a></td>
 					</tr>
 					</table>
@@ -71,16 +90,8 @@
         <td><a href="https://ultracopier.herman-brule.com/"><img src="/images/ultracopier.png" title="Ultracopier" alt="Ultracopier" width="216" height="50" /></a></td>
         </tr>
     </table>
-	CatchChallenger<script type="text/javascript">
-  document.write(" 2011-"+new Date().getFullYear());
-</script>
+	CatchChallenger 2011-${YEAR}
 	</center>
 	</footer>
-	<script type="text/javascript">
-var _paq=_paq || [];_paq.push(["trackPageView"]);_paq.push(["enableLinkTracking"]);
-(function() {
-var u=(("https:"==document.location.protocol)?"https":"http")+"://stat.herman-brule.com/";_paq.push(["setTrackerUrl",u+"piwik.php"]);_paq.push(["setSiteId","22"]);var d=document,g=d.createElement("script"),s=d.getElementsByTagName("script")[0];g.type="text/javascript";g.defer=true;g.async=true;g.src=u+"piwik.js";s.parentNode.insertBefore(g,s);
-})();
-</script>
 	</body>
 </html>

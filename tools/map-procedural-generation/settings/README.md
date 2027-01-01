@@ -31,6 +31,7 @@ cave\percent=0
 | one given town in one style | `cities-types.ini` | `town=style` |
 | wider or tighter roads | `road.ini` | `extraSpacePercentMin`, `Max` |
 | another path, or none on some ground | `road.ini` | `pathTerrain`, `pathHiddenOn` |
+| more or fewer roads with a path on the ground | `road.ini` | `pathPercent` |
 | more, fewer or longer ledges | `road.ini` | `ledge\...` |
 | caves | `cave.ini` | `cave\percent`, `cave\maxDepth` |
 | ferries or swimming | `water.ini` | `boatPercent` |

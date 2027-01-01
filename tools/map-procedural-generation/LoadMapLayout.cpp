@@ -223,7 +223,65 @@ bool LoadMapAll::routeRoadPath(const Tiled::Map &worldMap,const unsigned int &ch
             complete=false;
         index++;
     }
+    index=0;
+    while(index<path.size())
+    {
+        if(path.at(index)!=0)
+            markKeepClear(worldMap,chunk.originX+index%chunk.width,chunk.originY+index/chunk.width);
+        index++;
+    }
     return complete;
+}
+
+//which roads show their path, one draw per road: it never stops between two of its maps
+void LoadMapAll::drawnRoadPaths(const SettingsAll::SettingsExtra &setting,std::vector<bool> &drawn)
+{
+    drawn.assign(roads.size(),false);
+    unsigned int index=0;
+    while(index<roads.size())
+    {
+        const std::pair<uint16_t,uint16_t> &first=roads.at(index).coords.front();
+        seedChunk(setting.seed,first.first,first.second,ChunkPass_roadPath);
+        drawn[index]=(unsigned int)(customRand("road-path-drawn")%100)<setting.roadPathPercent;
+        index++;
+    }
+}
+
+static bool mapShowsPath(const std::vector<bool> &drawn,const int x,const int y)
+{
+    if(LoadMapAll::haveCityEntry(LoadMapAll::citiesCoordToIndex,x,y))
+        return true;
+    if(LoadMapAll::roadCoordToIndex.find(x)==LoadMapAll::roadCoordToIndex.cend()
+            || LoadMapAll::roadCoordToIndex.at(x).find(y)==LoadMapAll::roadCoordToIndex.at(x).cend())
+        return false;
+    const LoadMapAll::RoadIndex &road=LoadMapAll::roadCoordToIndex.at(x).at(y);
+    return !road.isCave && drawn.at(road.roadIndex);
+}
+
+//a road of plain ground keeps only the start of the path of the map it leads to
+void LoadMapAll::plainRoadPath(const unsigned int &chunkX,const unsigned int &chunkY,const SettingsAll::SettingsExtra &setting,
+                               const std::vector<bool> &drawn,std::vector<unsigned char> &path)
+{
+    static const int startTiles=5;
+    if(mapShowsPath(drawn,chunkX,chunkY))
+        return;
+    const uint8_t orientation=mapPathDirection[chunkX+chunkY*setting.mapXCount];
+    const bool top=(orientation&Orientation_top) && mapShowsPath(drawn,(int)chunkX,(int)chunkY-1);
+    const bool bottom=(orientation&Orientation_bottom) && mapShowsPath(drawn,(int)chunkX,(int)chunkY+1);
+    const bool left=(orientation&Orientation_left) && mapShowsPath(drawn,(int)chunkX-1,(int)chunkY);
+    const bool right=(orientation&Orientation_right) && mapShowsPath(drawn,(int)chunkX+1,(int)chunkY);
+    const int width=(int)setting.mapWidth;
+    const int height=(int)setting.mapHeight;
+    int cell=0;
+    while(cell<width*height)
+    {
+        const int x=cell%width;
+        const int y=cell/width;
+        if(!((top && y<startTiles) || (bottom && y>=height-startTiles)
+             || (left && x<startTiles) || (right && x>=width-startTiles)))
+            path[cell]=0;
+        cell++;
+    }
 }
 
 //the edge tiles between two terrains are not hidden: the path ends on them, so it
@@ -252,8 +310,6 @@ void LoadMapAll::paintRoadPath(Tiled::Map &worldMap,const unsigned int &chunkX,c
         {
             const unsigned int worldX=chunkX*setting.mapWidth+x;
             const unsigned int worldY=chunkY*setting.mapHeight+y;
-            if(path.at(x+y*width)!=0)
-                markKeepClear(worldMap,worldX,worldY);
             //the path stops where the player has to cross tall grass or a stair,
             //and shows nothing on a ground that is already its own terrain
             if(path.at(x+y*width)!=0

@@ -671,6 +671,14 @@ int main(int argc, char *argv[])
                 indexCity++;
             }
 
+            //the woods, the cliffs and the repairs of the last passes may have closed the place of a trainer
+            std::vector<unsigned char> reached;
+            {
+                std::vector<unsigned char> water;
+                std::vector<unsigned char> blocked;
+                LoadMapAll::readWorldCells(tiledMap,water,blocked);
+                LoadMapAll::playerReachableCells(config,water,blocked,LoadMapAll::seaAllowedCells,reached);
+            }
             unsigned int indexIntRoad=0;
             while(indexIntRoad<LoadMapAll::roads.size())
             {
@@ -741,7 +749,7 @@ int main(int argc, char *argv[])
                         //inline trainer <bot> defs for this chunk (renumbers the
                         //chunk's world bot objects to local ids) — the engine reads
                         //bots only from the map's own .xml.
-                        additionalXmlInfo+=LoadMapAll::emitRoadBotsForChunk(tiledMap,x,y,singleMapWitdh,singleMapHeight,roadIndex,config).toStdString();
+                        additionalXmlInfo+=LoadMapAll::emitRoadBotsForChunk(tiledMap,x,y,singleMapWitdh,singleMapHeight,roadIndex,config,reached).toStdString();
                         if(!PartialMap::save(tiledMap,
                                          x*singleMapWitdh,y*singleMapHeight,
                                          x*singleMapWitdh+singleMapWitdh,y*singleMapHeight+singleMapHeight,

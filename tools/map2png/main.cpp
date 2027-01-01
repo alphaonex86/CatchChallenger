@@ -62,6 +62,7 @@ int main(int argc, char *argv[])
     {
         std::cout << "--renderAll [map_tmx_path] [map_preview_png_path]: render the map and adjacent map as map overview into png" << std::endl;
         std::cout << "[map_tmx_path] [map_preview_png_path]: render single tmx file into png" << std::endl;
+        std::cout << "--night=type,type: the maps of these types (city, outdoor...) are saved by night too, as [map_preview_png_path]-night.png" << std::endl;
         return 0;
     }
 
@@ -73,6 +74,17 @@ int main(int argc, char *argv[])
     {
         arguments.removeAll(renderAllString);
         renderAll=true;
+    }
+    QStringList nightTypes;
+    {
+        const QString nightString=QStringLiteral("--night=");
+        int index=arguments.size()-1;
+        while(index>0)
+        {
+            if(arguments.at(index).startsWith(nightString))
+                nightTypes=arguments.takeAt(index).mid(nightString.size()).split(',',Qt::SkipEmptyParts);
+            index--;
+        }
     }
     QString fileToOpen,destination;
     QFileInfo dir;
@@ -128,6 +140,7 @@ int main(int argc, char *argv[])
                 destination=files.at(index);
                 destination.replace(".tmx",".png");
                 Map2Png w;
+                w.nightTypes=nightTypes;
                 if(!baseDatapack.isEmpty())
                 {
                     w.baseDatapack=baseDatapack;
@@ -181,6 +194,7 @@ int main(int argc, char *argv[])
             return 0;
         }
         Map2Png w;
+        w.nightTypes=nightTypes;
         if (fileToOpen.isEmpty())
         {
             QString source = QFileDialog::getOpenFileName(NULL,QStringLiteral("Select map"));

@@ -1398,6 +1398,7 @@ void LoadMapAll::addSeaContent(Tiled::Map &worldMap,const SettingsAll::SettingsE
                                 }
                                 //ITS FIGHT BOT, on the open water beside it: a
                                 //trainer waiting by the reef
+                                if(!setting.swimmerSkins.empty())
                                 {
                                     const int stepX[4]={-1,1,0,0};
                                     const int stepY[4]={0,0,-1,1};
@@ -1419,9 +1420,8 @@ void LoadMapAll::addSeaContent(Tiled::Map &worldMap,const SettingsAll::SettingsE
                                                 QSizeF(worldMap.tileWidth(),worldMap.tileHeight()));
                                             bot->setProperty("id",QString::number(1));
                                             bot->setProperty("lookAt",QString::fromLatin1(lookDirs[customRand(decorationReason)%4]));
-                                            if(!setting.botSkins.empty())
-                                                bot->setProperty("skin",QString::fromStdString(
-                                                                     setting.botSkins.at(customRand(decorationReason)%setting.botSkins.size())));
+                                            bot->setProperty("skin",QString::fromStdString(
+                                                                 setting.swimmerSkins.at(customRand(decorationReason)%setting.swimmerSkins.size())));
                                             Tiled::Cell botCell;
                                             botCell.setTile(invisibleTileset->tileAt(0));
                                             bot->setCell(botCell);
@@ -1439,7 +1439,7 @@ void LoadMapAll::addSeaContent(Tiled::Map &worldMap,const SettingsAll::SettingsE
                         variantIndex++;
                     }
                     //--- the swimmers -------------------------------------------
-                    if(!setting.botSkins.empty())
+                    if(!setting.swimmerSkins.empty())
                     {
                         unsigned int wanted=setting.waterMinFighter;
                         if(setting.waterMaxFighter>setting.waterMinFighter)
@@ -1469,7 +1469,7 @@ void LoadMapAll::addSeaContent(Tiled::Map &worldMap,const SettingsAll::SettingsE
                                 bot->setProperty("id",QString::number(wanted));
                                 bot->setProperty("lookAt",QString::fromLatin1(lookDirs[customRand("sea-swimmer-look")%4]));
                                 bot->setProperty("skin",QString::fromStdString(
-                                                     setting.botSkins.at(customRand("sea-swimmer-skin")%setting.botSkins.size())));
+                                                     setting.swimmerSkins.at(customRand("sea-swimmer-skin")%setting.swimmerSkins.size())));
                                 Tiled::Cell botCell;
                                 botCell.setTile(invisibleTileset->tileAt(0));
                                 bot->setCell(botCell);

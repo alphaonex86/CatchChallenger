@@ -131,6 +131,35 @@ static bool readPngSize(const std::string &path, int &width, int &height)
     return width>0 && height>0;
 }
 
+static std::string stripPng(const std::string &path)
+{
+    return path.substr(0,path.size()-4);
+}
+
+// moment: "by day", "by night", or empty when the map has only one picture
+static std::string mapScreenshot(const std::string &pngRel,const std::string &mapName,const std::string &moment)
+{
+    std::ostringstream html;
+    const std::string url=Helper::htmlEscape(Helper::relUrl(pngRel));
+    const std::string title="Screenshot of "+Helper::htmlEscape(mapName)+(moment.empty()?"":" "+moment);
+    html << "<div class=\"value mapscreenshot datapackscreenshot\">";
+    if(!moment.empty())
+        html << "<div class=\"valuetitle\">" << Helper::htmlEscape(mapName) << " " << moment << "</div>";
+    html << "<a href=\"" << url << "\"><center><img src=\"" << url << "\" alt=\"" << title << "\" title=\"" << title << "\"";
+    int width=0, height=0;
+    if(readPngSize(Helper::localPath()+pngRel,width,height))
+    {
+        int ratio=1;
+        if(width>1600 || height>800)
+            ratio=4;
+        else if(width>800 || height>400)
+            ratio=2;
+        html << " width=\"" << (double)width/ratio << "\" height=\"" << (double)height/ratio << "\"";
+    }
+    html << " /></center></a></div>\n";
+    return html.str();
+}
+
 // Parse start.xml for start map file names (same logic as GeneratorTree)
 static std::vector<std::string> parseStartMaps(const std::string &path)
 {
@@ -348,7 +377,7 @@ static int generateMapPreviews()
 
     // Batch single map render for all maps under map/main/
     {
-        std::string cmd="cd \""+mapsDir+"\" && "+bin+" -platform offscreen \""
+        std::string cmd="cd \""+mapsDir+"\" && "+bin+" -platform offscreen --night=city \""
             +Helper::datapackPath()+"map/main/\" >/dev/null 2>&1";
         std::cout << "Generating single map previews..." << std::flush;
         int rc=std::system(cmd.c_str());
@@ -1247,6 +1276,7 @@ static std::vector<BotPage> generateBotPages(
         if(label.empty())
             label="Bot #"+Helper::toStringUint(bd.localId);
         Helper::setCurrentPage(rel);
+        skinUrl=findBotSkin(bd.skinName);//its url is relative to the page
 
         std::ostringstream body;
         body << "<div class=\"map item_details\">\n";
@@ -1599,25 +1629,11 @@ void generate()
 
             if(!previewRel.empty())
             {
-                int pw=0, ph=0;
-                std::string sizeAttrs;
-                if(readPngSize(Helper::localPath()+previewRel,pw,ph))
-                {
-                    int ratio=1;
-                    if(pw>1600 || ph>800)
-                        ratio=4;
-                    else if(pw>800 || ph>400)
-                        ratio=2;
-                    std::ostringstream sa;
-                    sa << " width=\"" << ((double)pw/ratio) << "\" height=\"" << ((double)ph/ratio) << "\"";
-                    sizeAttrs=sa.str();
-                }
-                body << "<div class=\"value mapscreenshot datapackscreenshot\"><a href=\""
-                     << Helper::htmlEscape(Helper::relUrl(previewRel))
-                     << "\"><center><img src=\"" << Helper::htmlEscape(Helper::relUrl(previewRel))
-                     << "\" alt=\"Screenshot of " << Helper::htmlEscape(meta.name)
-                     << "\" title=\"Screenshot of " << Helper::htmlEscape(meta.name)
-                     << "\"" << sizeAttrs << " /></center></a></div>\n";
+                const std::string nightRel=stripPng(previewRel)+"-night.png";
+                if(meta.type=="city" && Helper::fileExists(Helper::localPath()+nightRel))
+                    body << mapScreenshot(previewRel,meta.name,"by day") << mapScreenshot(nightRel,meta.name,"by night");
+                else
+                    body << mapScreenshot(previewRel,meta.name,"");
             }
 
             if(!meta.description.empty())

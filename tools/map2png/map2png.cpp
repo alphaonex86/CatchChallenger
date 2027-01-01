@@ -427,8 +427,8 @@ void Map2Png::layerChangeLevelAndTagsChange(Map_full *tempMapObject,bool hideThe
                 delete tempMapObject->tiledMap->takeLayerAt(index);
         }
         //the light of the night, never drawn as tiles
-        else if(tempMapObject->tiledMap->layerAt(index)->name()=="Lights")
-            delete tempMapObject->tiledMap->takeLayerAt(index);
+        else if(tempMapObject->tiledMap->layerAt(index)->name()=="Lights" && tempMapObject->tiledMap->layerAt(index)->isTileLayer())
+            tempMapObject->lightLayers.push_back(std::shared_ptr<Tiled::TileLayer>(tempMapObject->tiledMap->takeLayerAt(index)->asTileLayer()));
         /// for the animation of tile see MapVisualiser::applyTheAnimationTimer()
         else
             index++;
@@ -536,6 +536,7 @@ QString Map2Png::loadOtherMap(const QString &fileName)
 
         tempMapObject->objectGroup=tempMapObjectFull->objectGroup;
         tempMapObject->tiledMap=tempMapObjectFull->tiledMap;
+        tempMapObject->lightLayers=tempMapObjectFull->lightLayers;
     }
 
     int objectGroupIndex=-1;
@@ -697,6 +698,9 @@ QString Map2Png::loadOtherMap(const QString &fileName)
     if(!map_loader.map_to_send.border.left.fileName.empty())
         tempMapObject->logicalMap.border_semi.left.fileName=QFileInfo(QFileInfo(resolvedFileName).absolutePath()+"/"+QString::fromStdString(tempMapObject->logicalMap.border_semi.left.fileName)).absoluteFilePath().toStdString();
 
+    if(!nightTypes.isEmpty())
+        loadLitDoors(resolvedFileName,map_loader.map_to_send.teleport,tempMapObject);
+
     //load the render
     switch (tempMapObject->tiledMap->orientation()) {
     case Map::Isometric:
@@ -830,6 +834,16 @@ void Map2Png::loadCurrentMap(const QString &fileName, qint32 x, qint32 y)
     }
 }
 
+//the <map type=""> of the .xml next to the .tmx
+static std::string mapType(const QString &fileName)
+{
+    const std::string file=fileName.left(fileName.lastIndexOf('.')).toStdString()+".xml";
+    tinyxml2::XMLDocument document;
+    if(document.LoadFile(file.c_str())!=tinyxml2::XML_SUCCESS || document.RootElement()->Attribute("type")==NULL)
+        return std::string();
+    return document.RootElement()->Attribute("type");
+}
+
 void Map2Png::viewMap(const bool &renderAll,const QString &fileName,const QString &destination)
 {
     /*QTime startTime;
@@ -913,12 +927,105 @@ void Map2Png::viewMap(const bool &renderAll,const QString &fileName,const QStrin
     {
         QDir().mkpath(QFileInfo(destination).absolutePath());
         painter.end();
-        pngSaveQueueSlots.acquire();
-        // autoDelete (default true): the pool frees the task after run().
-        // main() does QThreadPool::globalInstance()->waitForDone() before
-        // exiting so every queued image reaches the disk.
-        QThreadPool::globalInstance()->start(new PngSaveTask(newImage,destination));
+        save(newImage,destination);
+        const std::string &type=mapType(current_map_fileName);
+        const QColor &color=nightTypes.contains(QString::fromStdString(type))?nightColor(type):QColor(Qt::transparent);
+        if(color.alpha()!=0)
+        {
+            paintNight(newImage,mapBounds.toRect(),color);
+            save(newImage,destination.left(destination.lastIndexOf('.'))+QStringLiteral("-night.png"));
+        }
     }
+}
+
+void Map2Png::save(const QImage &image,const QString &destination)
+{
+    pngSaveQueueSlots.acquire();
+    // autoDelete (default true): the pool frees the task after run().
+    // main() does QThreadPool::globalInstance()->waitForDone() before
+    // exiting so every queued image reaches the disk.
+    QThreadPool::globalInstance()->start(new PngSaveTask(image,destination));
+}
+
+const tinyxml2::XMLElement *Map2Png::visualCategory(const std::string &type)
+{
+    if(visualCategories.RootElement()==NULL)
+    {
+        const std::string file=baseDatapack.toStdString()+"/map/visualcategory.xml";
+        if(visualCategories.LoadFile(file.c_str())!=tinyxml2::XML_SUCCESS)
+        {
+            std::cerr << file << ": " << visualCategories.ErrorStr() << ", no night" << std::endl;
+            return NULL;
+        }
+    }
+    const tinyxml2::XMLElement *category=visualCategories.RootElement()->FirstChildElement("category");
+    while(category!=NULL && !category->Attribute("id",type.c_str()))
+        category=category->NextSiblingElement("category");
+    return category;
+}
+
+QColor Map2Png::nightColor(const std::string &type)
+{
+    const tinyxml2::XMLElement * const category=visualCategory(type);
+    const tinyxml2::XMLElement *event=(category==NULL)?NULL:category->FirstChildElement("event");
+    while(event!=NULL && !event->Attribute("value","night"))
+        event=event->NextSiblingElement("event");
+    if(event==NULL || event->Attribute("color")==NULL)
+        return Qt::transparent;
+    QColor color(QString::fromUtf8(event->Attribute("color")));
+    color.setAlpha(event->IntAttribute("alpha",255));
+    return color;
+}
+
+//same rule as the client: the doors behind which it is never dark
+void Map2Png::loadLitDoors(const QString &fileName,const std::vector<CatchChallenger::Map_semi_teleport> &teleports,
+                           Map_full_map2png *map)
+{
+    unsigned int index=0;
+    while(index<teleports.size())
+    {
+        const CatchChallenger::Map_semi_teleport &teleport=teleports.at(index);
+        QString target=QFileInfo(fileName).absolutePath()+"/"+QString::fromStdString(teleport.map);
+        if(!target.endsWith(".tmx"))
+            target+=".tmx";
+        const tinyxml2::XMLElement * const category=visualCategory(mapType(target));
+        if(QFileInfo(target).exists() && (category==NULL || (category->Attribute("color")==NULL && category->FirstChildElement("event")==NULL)))
+            map->litDoors.push_back(QPoint(teleport.source_x*16+8,teleport.source_y*16+8));
+        index++;
+    }
+}
+
+void Map2Png::paintNight(QImage &image,const QRect &bounds,const QColor &color)
+{
+    std::vector<MapLights> lights;
+    QHash<QString,Map_full_map2png *>::const_iterator i=other_map.constBegin();
+    while(i!=other_map.constEnd())
+    {
+        const Map_full_map2png * const map=i.value();
+        MapLights mapLights;
+        mapLights.mapIndex=static_cast<CATCHCHALLENGER_TYPE_MAPID>(lights.size());
+        mapLights.position=QPoint(map->x*16,map->y*16);
+        mapLights.renderer=map->tiledRender;
+        unsigned int index=0;
+        while(index<map->lightLayers.size())
+        {
+            mapLights.layers.push_back(map->lightLayers.at(index).get());
+            index++;
+        }
+        index=0;
+        while(index<map->litDoors.size())
+        {
+            mapLights.doors.push_back(mapLights.position+map->litDoors.at(index));
+            index++;
+        }
+        lights.push_back(mapLights);
+        ++i;
+    }
+    NightFilter nightFilter;
+    nightFilter.setColor(color,0);
+    QPainter painter(&image);
+    painter.translate(-bounds.topLeft());
+    nightFilter.paint(&painter,bounds,lights);
 }
 
 void Map2Png::displayMap()

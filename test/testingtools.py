@@ -24,6 +24,7 @@ wall_cap.arm()
 import build_datapacks
 import build_paths
 import datapack_start
+import explorer_site
 from cmd_helpers import clamp_local
 
 build_paths.ensure_root()
@@ -235,6 +236,28 @@ def test_datapack_starts(failed_cases):
                 log_pass(name, f"{checked} open")
 
 
+def built_binary(tool, binary):
+    return os.path.join(build_paths.src_to_build(os.path.join(TOOLS_DIR, tool), ROOT, "build",
+                                                 "testing" + diagnostic.build_dir_suffix(DIAG)), binary)
+
+
+def test_datapack_explorer(failed_cases):
+    """The web site of a town: seen by day and by night, no JavaScript in any page,
+    nothing broken on a phone nor on a desktop."""
+    for datapack in generated_datapacks():
+        name = f"datapack explorer {os.path.basename(datapack.rstrip('/'))}"
+        if should_run(name, failed_cases):
+            work_dir = build_paths.build_path("explorer-site")
+            passed, detail = explorer_site.run(
+                built_binary("datapack-explorer-generator-cli", "datapack-explorer-generator"),
+                built_binary("map2png", "map2png"), datapack, work_dir,
+                _config.get("paths", {}).get("www_root", ""))
+            if passed:
+                log_pass(name, detail)
+            else:
+                log_fail(name, detail)
+
+
 MAP_GENERATOR_RUNS = [("map generator selftest", ["--selftest"]),
                       ("map generator fuzz", ["--fuzz", "24", "1"])]
 
@@ -319,7 +342,7 @@ def main():
     # Remote count comes from the same per-node iteration start_remote_builds
     # uses, so disabled/added nodes update the total automatically.
     remote_build_count = count_remote_tests(remote_pro_rels, diag=DIAG)
-    total_expected[0] = len(pro_files) + remote_build_count + 1 + len(generated_datapacks()) + len(MAP_GENERATOR_RUNS) \
+    total_expected[0] = len(pro_files) + remote_build_count + 1 + 2 * len(generated_datapacks()) + len(MAP_GENERATOR_RUNS) \
         + len(build_datapacks.copies()) + len(datapack_start.datapacks())
     log_info(f"total expected: {total_expected[0]} ({len(pro_files)} local + {remote_build_count} remote)")
 
@@ -343,6 +366,7 @@ def main():
     test_datapack_starts(failed_cases)
     test_map_generator_checkers(failed_cases)
     test_map_generator_runs(failed_cases)
+    test_datapack_explorer(failed_cases)
 
 # collect remote results
     if failed_cases is None:

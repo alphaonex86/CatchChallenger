@@ -10,6 +10,8 @@ Checks what the engine needs and what a player would notice:
   * skins exist in the datapack, tilesets referenced by a map exist,
   * every town has a shop and a heal, every map holding water has its <water>
     encounters, no one-way ledge closes the player in or is a stub,
+  * nobody walks on the water nor stands where the player never comes, no way runs along
+    the void, no street of grass on the mountain (check_world.py),
   * NO franchise wording anywhere in the generated text (original content only).
 
 Usage: check-generated.py [dest-dir] [--datapack <dir>] [--label <name>]
@@ -23,6 +25,7 @@ import sys
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import check_world
 import franchise_denylist
 import generated_label
 
@@ -548,6 +551,8 @@ def main():
                                  str(sorted(tmxIds))))
         elif not isChunk:
             problems.append((path, "no sibling xml"))
+
+    check_world.check(maps, problems)
 
     for path, message in problems:
         print("ERROR " + os.path.relpath(path, arguments.dest) + ": " + message)

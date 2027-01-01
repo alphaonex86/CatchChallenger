@@ -350,7 +350,7 @@ void generate()
     indexBody << "<tr>\n\t<td colspan=\"2\" class=\"item_list_endline item_list_title_type_normal\"></td>\n</tr>\n</table>\n";
 
     // Effectiveness matrix
-    indexBody << "<table class=\"item_list item_list_type_normal\">\n"
+    indexBody << "<div class=\"widetable\"><table class=\"item_list item_list_type_normal\">\n"
               << "<tr class=\"item_list_title item_list_title_type_normal\">\n"
               << "\t<th class=\"item_list_title_corner\">Effective against</th>\n";
 
@@ -389,7 +389,7 @@ void generate()
         indexBody << "</tr>\n";
     }
 
-    indexBody << "</table>\n";
+    indexBody << "</table></div>\n";
 
     Helper::writeHtml("types.html","Monsters types",indexBody.str());
 }

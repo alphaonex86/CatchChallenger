@@ -126,6 +126,7 @@ public:
         unsigned int roadExtraSpacePercentVariance;
         //[terrain] name the road path is drawn with, empty = no path
         QString roadPathTerrain;
+        unsigned int roadPathPercent;
         //[terrain] names the path is not drawn on: it opens into them
         QStringList roadPathHiddenOn;
         //percent of the road chunks where tall grass lies across the way
@@ -152,6 +153,7 @@ public:
         //or skin/fighter/), NOT numeric indices. botSkins is the random pool for
         //road/house/trainer NPCs; the key-building skins pick a fixed look.
         std::vector<std::string> botSkins;
+        std::vector<std::string> swimmerSkins;//drawn IN the water: the only ones on a sea route
         std::string healSkin;
         std::string shopSkin;
         std::string gymTrainerSkin;
@@ -236,6 +238,9 @@ public:
         //template/ style folder the filler houses of a city are drawn from. A
         //style folder with no rule is used as a random fallback.
         std::vector<std::pair<std::string,std::vector<std::string> > > cityStyleTerrains;
+        //[building] streetTerrains="<template>->terrain,..;..": the street of a town on that
+        //terrain, first match; none = the [city] template of its size
+        std::vector<std::pair<std::string,std::vector<std::string> > > streetTerrains;
         //optional datapack monsters/type.xml: when set, type colors are read from it
         QString typeXml;
 

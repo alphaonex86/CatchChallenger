@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cctype>
 #include <regex>
+#include <QDate>
 
 namespace {
 std::string g_template;
@@ -517,6 +518,7 @@ void writeHtml(const std::string &relativePath, const std::string &title, const 
     tpl=replaceAll(tpl,"${TITLE}",htmlEscape(title));
     tpl=replaceAll(tpl,"${CONTENT}",content);
     tpl=replaceAll(tpl,"${AUTOGEN}",autogen);
+    tpl=replaceAll(tpl,"${YEAR}",std::to_string(QDate::currentDate().year()));
 
     // Rewrite from the page's REAL site location (prefix + page), not from
     // the output root: the tree is served under /<sitePrefix>/, so e.g.

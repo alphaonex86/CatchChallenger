@@ -32,9 +32,23 @@ static void timedGenerate(const char *label, void(*fn)())
     std::cout << " " << ms << "ms" << std::endl;
 }
 
+// A datapack without industries has no industries.html: no link to it in the menu.
+static void fillIndustriesMenu()
+{
+    bool found=false;
+    for(const MapStore::MainCodeSet &set : MapStore::sets())
+        if(!GeneratorIndustries::parseIndustrialRecipe(set.mainCode).empty())
+            found=true;
+    std::string link;
+    if(found)
+        link="<td><a href=\"/official-server/datapack-explorer/industries.html\">Industries</a></td>";
+    Helper::setTemplate(Helper::replaceAll(Helper::templateHtml(),"${INDUSTRIES}",link));
+}
+
 void generateAll()
 {
     std::chrono::steady_clock::time_point totalStart=std::chrono::steady_clock::now();
+    fillIndustriesMenu();
     timedGenerate("items", GeneratorItems::generate);
     timedGenerate("monsters", GeneratorMonsters::generate);
     timedGenerate("plants", GeneratorPlants::generate);

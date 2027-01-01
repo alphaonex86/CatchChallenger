@@ -42,6 +42,7 @@
 #include <tileset.h>
 
 #include "Map_client.hpp"
+#include "../../client/libqtcatchchallenger/maprender/NightFilter.hpp"
 
 #ifndef MAP_VISUALISER_H
 #define MAP_VISUALISER_H
@@ -101,6 +102,7 @@ public:
     std::string visualType;
     std::string name;
     std::string zone;
+    std::vector<std::shared_ptr<Tiled::TileLayer> > lightLayers;//"Lights", taken out of tiledMap: never drawn
 };
 
 class MapItem : public QGraphicsItem
@@ -128,6 +130,7 @@ public:
     QString baseDatapack;
     QString mainDatapack;
     QStringList folderListSkin;
+    QStringList nightTypes;//the types of map also saved by night, as <destination>-night.png
 private:
     struct Map_full_map2png
     {
@@ -137,6 +140,8 @@ private:
         Tiled::ObjectGroup * objectGroup;
         qint32 x;
         qint32 y;
+        std::vector<std::shared_ptr<Tiled::TileLayer> > lightLayers;
+        std::vector<QPoint> litDoors;//in pixels of the map
     };
 
     Tiled::MapReader reader;
@@ -152,6 +157,14 @@ private slots:
     Tiled::SharedTileset getTileset(Tiled::Map * map,const QString &file);
     QString loadOtherMap(const QString &fileName);
     void loadCurrentMap(const QString &fileName,qint32 x, qint32 y);
+private:
+    const tinyxml2::XMLElement *visualCategory(const std::string &type);//NULL if not in the datapack
+    QColor nightColor(const std::string &type);//transparent if this type of map has no night
+    void loadLitDoors(const QString &fileName,const std::vector<CatchChallenger::Map_semi_teleport> &teleports,
+                      Map_full_map2png *map);
+    void paintNight(QImage &image,const QRect &bounds,const QColor &color);
+    static void save(const QImage &image,const QString &destination);
+    tinyxml2::XMLDocument visualCategories;
 };
 
 #endif

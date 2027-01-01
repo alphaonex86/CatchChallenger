@@ -78,9 +78,6 @@ of 1.1 can place them.
   copy `template/on-walkable/beach/rope/` and change the tile, no code to write,
 * a tree for the mountain and the snow: their towns get no grove without it.
 
-* the street of a small town is pale grass whatever the ground, it reads badly on the
-  snow and the mountain: a paved `template/city-small.tmx` per terrain.
-
 An offline image model may DRAW these, under the conditions of the art rule of
 CLAUDE.md. The generator never calls it.
 

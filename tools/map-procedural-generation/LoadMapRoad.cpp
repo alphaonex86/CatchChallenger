@@ -128,6 +128,7 @@ unsigned int ** LoadMapAll::roadData = NULL;
 int LoadMapAll::botId = 0;
 LoadMapAll::RoadMountain LoadMapAll::mountain;
 LoadMapAll::CityGround LoadMapAll::cityGround[3];
+std::vector<LoadMapAll::CityGround> LoadMapAll::streetGround;
 std::vector<LoadMapAll::CitySign> LoadMapAll::citySigns;
 std::vector<LoadMapAll::BuildingRect> LoadMapAll::cityBuildingRects;
 std::map<std::pair<uint16_t,uint16_t>,LoadMapAll::CavePlan> LoadMapAll::cavePlans;
@@ -1941,6 +1942,27 @@ void LoadMapAll::generateRoadContent(Tiled::Map &worldMap, const SettingsAll::Se
             sizeIndex++;
         }
     }
+    {
+        streetGround.clear();
+        unsigned int ruleIndex=0;
+        while(ruleIndex<setting.streetTerrains.size())
+        {
+            CityGround ground;
+            ground.valid=false;
+            const QString templateName=QString::fromStdString(setting.streetTerrains.at(ruleIndex).first);
+            if(QFile::exists("template/"+templateName+".tmx"))
+            {
+                MapBrush::MapTemplate streetTemplate;
+                loadMapTemplate("",streetTemplate,templateName,mapWidth,mapHeight,worldMap);
+                deriveCityGround(streetTemplate,ground);
+                deleteMapList(streetTemplate);
+            }
+            if(!ground.valid)
+                std::cerr << "[building] streetTerrains: no street in template/" << templateName.toStdString() << ".tmx" << std::endl;
+            streetGround.push_back(ground);
+            ruleIndex++;
+        }
+    }
     //the debug overlay reports what each town really got
     cityBuildingCount.assign(cities.size(),0);
     cityBuildingArea.assign(cities.size(),0);
@@ -2506,6 +2528,20 @@ void LoadMapAll::generateRoadContent(Tiled::Map &worldMap, const SettingsAll::Se
                                 }
                             }
                         }
+                    }
+                }
+
+                //nothing opens near the sides nothing lies behind: the wood or the rock
+                //between the way and the edge of the map is always there to look at
+                {
+                    unsigned int cell=0;
+                    while(cell<scaleWidth*scaleHeight)
+                    {
+                        if(closedSideDistance(setting,x*mapWidth+cell%scaleWidth*scale,y*mapHeight+cell/scaleWidth*scale)<closedSideTiles
+                                || closedSideDistance(setting,x*mapWidth+cell%scaleWidth*scale+scale-1,
+                                                      y*mapHeight+cell/scaleWidth*scale+scale-1)<closedSideTiles)
+                            map[cell]|=0x08;
+                        cell++;
                     }
                 }
 
@@ -3427,6 +3463,38 @@ void LoadMapAll::generateRoadContent(Tiled::Map &worldMap, const SettingsAll::Se
     }
 }
 
+//a town stands on ONE terrain ([city] flatten): the one of its middle
+static std::string townTerrain(const Tiled::Map &worldMap,const SettingsAll::SettingsExtra &setting,
+                               const unsigned int &chunkX,const unsigned int &chunkY)
+{
+    const unsigned int cell=chunkX*setting.mapWidth+setting.mapWidth/2
+            +(chunkY*setting.mapHeight+setting.mapHeight/2)*(unsigned int)worldMap.width();
+    const VoronioForTiledMapTmx::PolygonZone &zone=VoronioForTiledMapTmx::voronoiMap.zones.at(
+                VoronioForTiledMapTmx::voronoiMap.tileToPolygonZoneIndex[cell].index);
+    if(zone.height>4 || zone.moisure<1 || zone.moisure>6)
+        return std::string();
+    return LoadMap::terrainList[zone.height][zone.moisure-1].terrainName.toLower().toStdString();
+}
+
+int LoadMapAll::streetRule(const SettingsAll::SettingsExtra &setting,const std::string &terrain)
+{
+    unsigned int rule=0;
+    while(rule<setting.streetTerrains.size())
+    {
+        const std::vector<std::string> &names=setting.streetTerrains.at(rule).second;
+        unsigned int index=0;
+        while(index<names.size())
+        {
+            //a name also matches its variants, as everywhere in city.ini
+            if(terrain.find(names.at(index))!=std::string::npos)
+                return (int)rule;
+            index++;
+        }
+        rule++;
+    }
+    return -1;
+}
+
 int LoadMapAll::caveApproachDepth(const SettingsAll::SettingsExtra &setting,const CavePlanSide &planSide,
                                   const unsigned int &side)
 {
@@ -3591,6 +3659,8 @@ void LoadMapAll::addRoadContent(Tiled::Map &worldMap, const SettingsAll::Setting
     unsigned int ledgeCount=0;
     unsigned int unjoinedPathCount=0;
     const LoadMap::Terrain *pathTerrain=NULL;
+    std::vector<bool> drawnPaths;
+    drawnRoadPaths(setting,drawnPaths);
     std::set<const Tiled::Tile *> pathHiddenOn;
     Tiled::Cell empty;
     empty.setTile(nullptr);
@@ -3743,6 +3813,9 @@ void LoadMapAll::addRoadContent(Tiled::Map &worldMap, const SettingsAll::Setting
                     const City &paintCity=cities.at(citiesCoordToIndex.at(x).at(y));
                     if(cityGround[(unsigned int)paintCity.type].valid)
                         paintGround=&cityGround[(unsigned int)paintCity.type];
+                    const int rule=streetRule(setting,townTerrain(worldMap,setting,x,y));
+                    if(rule>=0 && streetGround.at(rule).valid)
+                        paintGround=&streetGround.at(rule);
                 }
                 bool chunkIsCave=false;
                 if(!isCity && caveTilesOk)
@@ -4010,10 +4083,11 @@ void LoadMapAll::addRoadContent(Tiled::Map &worldMap, const SettingsAll::Setting
                     std::vector<unsigned char> path;
                     if(!routeRoadPath(worldMap,x,y,setting,path))
                         unjoinedPathCount++;
-                    if(pathTerrain!=NULL)
-                        paintRoadPath(worldMap,x,y,setting,*pathTerrain,pathHiddenOn,path);
                     if(setting.doledge)
                         ledgeCount+=addRoadLedges(worldMap,x,y,setting,mainTileset->tileAt(setting.ledgebottom),path);
+                    plainRoadPath(x,y,setting,drawnPaths,path);
+                    if(pathTerrain!=NULL)
+                        paintRoadPath(worldMap,x,y,setting,*pathTerrain,pathHiddenOn,path);
                 }
 
                 // Add bots (cave chunk: trainers go INSIDE the cave interior)
@@ -4202,7 +4276,8 @@ bool LoadMapAll::checkPathing(unsigned int *map, unsigned int width, unsigned in
 QString LoadMapAll::emitRoadBotsForChunk(Tiled::Map &worldMap,
                                          const unsigned int &chunkTileX, const unsigned int &chunkTileY,
                                          const unsigned int &singleMapWidth, const unsigned int &singleMapHeight,
-                                         const RoadIndex &roadIndex, const SettingsAll::SettingsExtra &setting)
+                                         const RoadIndex &roadIndex, const SettingsAll::SettingsExtra &setting,
+                                         const std::vector<unsigned char> &reached)
 {
     QString out;
     Tiled::ObjectGroup *objectLayer=LoadMap::searchObjectGroupByName(worldMap,"Object");
@@ -4235,7 +4310,7 @@ QString LoadMapAll::emitRoadBotsForChunk(Tiled::Map &worldMap,
                 Tiled::Properties properties=object->properties();
                 //the trigger cells are map-local, like CommonMap::botsFightTrigger
                 QString lookAt;
-                if(botCellIsFree(worldMap,(int)tileX,(int)tileY))
+                if(reached.at(tileX+tileY*(unsigned int)worldMap.width())!=0 && botCellIsFree(worldMap,(int)tileX,(int)tileY))
                     lookAt=claimBotFightLookAt(properties.value("lookAt").toString(),
                                                (int)(tileX-x0),(int)(tileY-y0),
                                                (int)singleMapWidth,(int)singleMapHeight,
@@ -4887,6 +4962,13 @@ void LoadMapAll::addCityTownsfolk(Tiled::Map &worldMap, const SettingsAll::Setti
             groupIndex++;
         }
     }
+    //a town is open ground up to its cliff, and plain again behind it: nobody there
+    std::vector<unsigned char> reached;
+    {
+        std::vector<unsigned char> water,blocked;
+        readWorldCells(worldMap,water,blocked);
+        playerReachableCells(setting,water,blocked,seaAllowedCells,reached);
+    }
     const int tw=worldMap.tileWidth(), th=worldMap.tileHeight();
     unsigned int ci=0;
     while(ci<cities.size())
@@ -4905,7 +4987,8 @@ void LoadMapAll::addCityTownsfolk(Tiled::Map &worldMap, const SettingsAll::Setti
             if(tx<0 || ty<0 || tx>=worldMap.width() || ty>=worldMap.height())
                 continue;
             //open ground only: walkable and not a wall/building/tree
-            if(walk->cellAt(tx,ty).tile()==NULL || coll->cellAt(tx,ty).tile()!=NULL)
+            if(walk->cellAt(tx,ty).tile()==NULL || coll->cellAt(tx,ty).tile()!=NULL
+                    || reached.at((unsigned int)tx+(unsigned int)ty*(unsigned int)worldMap.width())==0)
                 continue;
             //nothing drawn above the player on that cell (tree canopy, roof)
             bool coveredByAbovePlayer=false;
