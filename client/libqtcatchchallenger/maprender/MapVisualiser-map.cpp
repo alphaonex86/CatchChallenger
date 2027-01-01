@@ -166,7 +166,10 @@ void MapVisualiser::asyncDetectBorder(const CATCHCHALLENGER_TYPE_MAPID &mapIndex
     {
         //display a new map now visible
         if(!mapItem->haveMap(tempMapObject->tiledMap.get()))
+        {
             mapItem->addMap(mapIndex,tempMapObject->tiledMap.get(),tempMapObject->tiledRender,tempMapObject->objectGroupIndex);
+            mapItem->addLitWindows(tempMapObject->tiledMap.get(),tempMapObject->objectGroup,tempMapObject->lightLayers);
+        }
         mapItem->setMapPosition(
                     tempMapObject->tiledMap.get(),
                                 static_cast<uint16_t>(tempMapObject->relative_x_pixel),

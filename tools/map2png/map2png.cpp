@@ -206,6 +206,34 @@ void MapItem::addMap(Map *map, MapRenderer *renderer)
     }
 }
 
+//seen only if LitWindowsItem::opacity is set
+void MapItem::addLitWindows(Tiled::Map *map,const std::vector<std::shared_ptr<Tiled::TileLayer> > &lights)
+{
+    //under what hides the player, a tree before a house: same z as addMap()
+    int collisions=map->layerCount();
+    int walkBehind=map->layerCount();
+    int layer=map->layerCount()-1;
+    while(layer>=0)
+    {
+        if(map->layerAt(layer)->name()=="Collisions")
+            collisions=layer;
+        if(map->layerAt(layer)->name()=="WalkBehind")
+            walkBehind=layer;
+        layer--;
+    }
+    unsigned int index=0;
+    while(index<lights.size())
+    {
+        LitWindowsItem * const below=new LitWindowsItem(*map,*lights.at(index),false,this);
+        below->setZValue(walkBehind-collisions-0.5);
+        displayed_layer.insert(map,below);
+        LitWindowsItem * const above=new LitWindowsItem(*map,*lights.at(index),true,this);
+        above->setZValue(map->layerCount()+1);
+        displayed_layer.insert(map,above);
+        index++;
+    }
+}
+
 void MapItem::setMapPosition(Tiled::Map *map,qint16 x,qint16 y)
 {
     QList<QGraphicsItem *> values = displayed_layer.values(map);
@@ -932,6 +960,11 @@ void Map2Png::viewMap(const bool &renderAll,const QString &fileName,const QStrin
         const QColor &color=nightTypes.contains(QString::fromStdString(type))?nightColor(type):QColor(Qt::transparent);
         if(color.alpha()!=0)
         {
+            LitWindowsItem::opacity=1;
+            QPainter windowsPainter(&newImage);
+            mScene->render(&windowsPainter, QRectF(0,0,mapBounds.width(),mapBounds.height()), mapBounds);
+            windowsPainter.end();
+            LitWindowsItem::opacity=0;
             paintNight(newImage,mapBounds.toRect(),color);
             save(newImage,destination.left(destination.lastIndexOf('.'))+QStringLiteral("-night.png"));
         }
@@ -1043,6 +1076,8 @@ void Map2Png::displayMap()
                  qDebug() << QStringLiteral("displayMap(): empty map");
              //qDebug() << QStringLiteral("displayMap(): %1 at %2,%3").arg(i.key()).arg(i.value()->x).arg(i.value()->y);
              mapItem->addMap(m->tiledMap.get(),m->tiledRender);
+             if(!nightTypes.isEmpty())
+                mapItem->addLitWindows(m->tiledMap.get(),m->lightLayers);
              mapItem->setMapPosition(m->tiledMap.get(),m->x,m->y);
          }
          ++i;

@@ -24,6 +24,7 @@ add_executable(map2png
     ${CC_REPO_ROOT}/client/libqtcatchchallenger/QtDatapackClientLoader.cpp
     ${CC_REPO_ROOT}/client/libqtcatchchallenger/QtDatapackClientLoaderThread.cpp
     ${CC_REPO_ROOT}/client/libqtcatchchallenger/Settings.cpp
+    ${CC_REPO_ROOT}/client/libqtcatchchallenger/maprender/LitWindowsItem.cpp
     ${CC_REPO_ROOT}/client/libqtcatchchallenger/maprender/NightFilter.cpp
     resources.qrc
 )

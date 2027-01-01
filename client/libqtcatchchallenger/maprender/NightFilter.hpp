@@ -37,6 +37,7 @@ public:
     void setColor(const QColor &color,const unsigned int &steps);//steps=0: at once
     bool nextStep();//false once the colour is reached
     bool isVisible() const;
+    qreal darkness() const;//1 once it is dark enough to light the windows, 0 by day
     void paint(QPainter *painter,const QRectF &visible,const std::vector<MapLights> &maps);
 private:
     void drawLight(const std::vector<MapLights> &maps);

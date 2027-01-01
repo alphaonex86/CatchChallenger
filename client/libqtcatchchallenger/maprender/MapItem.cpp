@@ -1,5 +1,6 @@
 #include "MapItem.hpp"
 #include "PreparedLayer.hpp"
+#include "LitWindowsItem.hpp"
 #include "../libcatchchallenger/ClientVariable.hpp"
 
 #include <QGraphicsPixmapItem>
@@ -171,6 +172,37 @@ void MapItem::addMap(const CATCHCHALLENGER_TYPE_MAPID &mapIndex,Tiled::Map *map,
 bool MapItem::haveMap(Tiled::Map *map)
 {
     return displayed_layer.find(map)!=displayed_layer.cend();
+}
+
+void MapItem::addLitWindows(Tiled::Map *map,Tiled::ObjectGroup *player,const std::vector<std::shared_ptr<Tiled::TileLayer> > &lights)
+{
+    if(lights.empty())
+        return;
+    if(ObjectGroupItem::objectGroupLink.find(player)==ObjectGroupItem::objectGroupLink.cend())
+    {
+        std::cerr << "MapItem::addLitWindows() the map has no group for the player, its windows stay dark" << std::endl;
+        return;
+    }
+    const qreal playerZ=ObjectGroupItem::objectGroupLink.at(player)->zValue();
+    unsigned int index=0;
+    while(index<lights.size())
+    {
+        LitWindowsItem * const below=new LitWindowsItem(*map,*lights.at(index),false,this);
+        below->setZValue(playerZ-0.5);
+        LitWindowsItem * const above=new LitWindowsItem(*map,*lights.at(index),true,this);
+        above->setZValue(map->layerCount()+1);
+        LitWindowsItem * const items[2]={below,above};
+        unsigned int itemIndex=0;
+        while(itemIndex<2)
+        {
+            if(items[itemIndex]->isEmpty())
+                delete items[itemIndex];
+            else
+                displayed_layer[map].insert(items[itemIndex]);
+            itemIndex++;
+        }
+        index++;
+    }
 }
 
 void MapItem::removeMap(Tiled::Map *map)

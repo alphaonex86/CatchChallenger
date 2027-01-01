@@ -8,6 +8,7 @@ Checks what the engine needs and what a player would notice:
   * the bots of a map xml and the bot objects of its tmx match, and every
     <a href="N"> points at a step the bot really has,
   * skins exist in the datapack, tilesets referenced by a map exist,
+  * the windows lit by night are over a window, each town has some (check_windows.py),
   * every town has a shop and a heal, every map holding water has its <water>
     encounters, no one-way ledge closes the player in or is a stub,
   * nobody walks on the water nor stands where the player never comes, no way runs along
@@ -25,6 +26,7 @@ import sys
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import check_windows
 import check_world
 import franchise_denylist
 import generated_label
@@ -368,8 +370,15 @@ def main():
     for town in sorted(os.listdir(root)):
         if os.path.isfile(os.path.join(root, town, town + ".tmx")):
             check_town(root, town, problems)
+    windows = 0
+    sheets = {}
     for path in sorted(maps):
         width, height, layers, objects = maps[path]
+        lit = check_windows.of_map(path, layers or {}, sheets, problems)
+        windows += lit
+        town = os.path.basename(os.path.dirname(path))
+        if lit == 0 and os.path.basename(path) == town + ".tmx" and os.path.dirname(os.path.dirname(path)) == os.path.normpath(root):
+            problems.append((path, "town without a window lit by night"))
         ledges += check_ledges(path, layers, width, height, arguments.shortest_ledge, problems)
         folder = os.path.dirname(path)
         exits = 0
@@ -556,8 +565,8 @@ def main():
 
     for path, message in problems:
         print("ERROR " + os.path.relpath(path, arguments.dest) + ": " + message)
-    print("\n%d maps, %d teleports, %d ledge cells, %d problems" %
-          (len(maps), doors, ledges, len(problems)))
+    print("\n%d maps, %d teleports, %d ledge cells, %d lit window tiles, %d problems" %
+          (len(maps), doors, ledges, windows, len(problems)))
     return 1 if problems else 0
 
 

@@ -34,6 +34,7 @@ import sys
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import check_windows
 import franchise_denylist
 render_tmx = __import__("render-tmx")
 
@@ -901,6 +902,11 @@ def main():
                 if os.path.isdir(folder) and not any(name.endswith(".tmx")
                                                      for name in os.listdir(folder)):
                     groups.append(os.path.join(group, category))
+    buildings = os.path.join(os.path.dirname(os.path.abspath(args.template_dir)), "tileset", "building")
+    for name in sorted(os.listdir(buildings)):
+        if name.endswith(".tsx"):
+            path = os.path.join(buildings, name)
+            problems += [(path, problem) for problem in check_windows.of_tileset(path)[1]]
     for group in groups:
         for label, folder in variants(os.path.join(args.template_dir, group)):
             if os.path.relpath(folder, args.template_dir) in groups:

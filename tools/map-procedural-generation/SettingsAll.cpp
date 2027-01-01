@@ -253,6 +253,8 @@ void SettingsAll::putDefaultSettings(QSettings &settings)
         settings.setValue("doGym",true);
     if(!settings.contains("gymTrainers"))
         settings.setValue("gymTrainers",3);
+    if(!settings.contains("litWindowPercent"))
+        settings.setValue("litWindowPercent",65);
     //numeric item ids sold by every generated shop; must exist in the target
     //datapack's items table or the engine silently drops the product.
     if(!settings.contains("shopItems"))
@@ -510,6 +512,7 @@ void SettingsAll::populateSettings(QSettings &settings, SettingsAll::SettingsExt
     settings.beginGroup("building");
     config.doGym=settings.value("doGym",true).toBool();
     config.gymTrainers=settings.value("gymTrainers",3).toUInt();
+    config.litWindowPercent=settings.value("litWindowPercent",65).toUInt();
     config.waterWalkItems.clear();
     {
         const QStringList waterItemList=settings.value("waterWalkItems","").toString().split(",");

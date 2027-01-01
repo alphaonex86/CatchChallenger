@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QProcess>
 #include <QLockFile>
+#include <QPixmap>
 #include <QThread>
 #include <iostream>
 #include <vector>
@@ -133,6 +134,16 @@ bool mapGeneratorSelfTest()
     ok&=expect(!LoadMapAll::standsAboveStreet(streets,16,8,4,2,2),"a bench away from the street does not");
     ok&=expect(!LoadMapAll::standsAboveStreet(streets,16,8,4,4,2),"a bench is never on the street");
     ok&=expect(!LoadMapAll::standsAboveStreet(streets,16,8,4,7,2),"nothing below the map");
+
+    Tiled::SharedTileset facade=Tiled::Tileset::create("facade",16,16);
+    QPixmap sheet(48,16);
+    sheet.fill(Qt::blue);
+    ok&=expect(facade->loadFromImage(sheet.toImage(),"facade.png") && facade->tileCount()==3,"a sheet of 3 tiles");
+    ok&=expect(LoadMapAll::litTile(facade->tileAt(0))==NULL,"a wall is no window");
+    facade->tileAt(0)->setProperty("lighton","2");
+    ok&=expect(LoadMapAll::litTile(facade->tileAt(0))==facade->tileAt(2),"a window gives its lit tile");
+    facade->tileAt(1)->setProperty("lighton","3");
+    ok&=expect(LoadMapAll::litTile(facade->tileAt(1))==NULL,"a lit tile out of the sheet is refused");
 
     LoadMapAll::cities=savedCities;
     LoadMapAll::mapPathDirection=savedLinks;

@@ -21,8 +21,10 @@
 #include <QMultiMap>
 #include <QHash>
 #include <QGraphicsObject>
+#include <memory>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 class MapItem : public QGraphicsObject
 {
@@ -30,6 +32,8 @@ class MapItem : public QGraphicsObject
 public:
     MapItem(QGraphicsItem *parent = 0,const bool &useCache=true);
     void addMap(const CATCHCHALLENGER_TYPE_MAPID &mapIndex,Tiled::Map *map, Tiled::MapRenderer *renderer,const int &playerLayerIndex);
+    //of a map already added. player: the group of the player, lights: the layers "Lights"
+    void addLitWindows(Tiled::Map *map,Tiled::ObjectGroup *player,const std::vector<std::shared_ptr<Tiled::TileLayer> > &lights);
     bool haveMap(Tiled::Map *map);
     void removeMap(Tiled::Map *map);
     void setMapPosition(Tiled::Map *map, int16_t global_x, int16_t global_y);

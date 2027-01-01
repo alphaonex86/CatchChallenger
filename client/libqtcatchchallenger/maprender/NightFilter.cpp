@@ -14,6 +14,7 @@
 #define AREA_ALIGN 16
 #define DOOR_RADIUS 56
 #define LIGHT_STRENGTH 3//of a lava or of a lamp, the darker the night the more it is seen
+#define DARK_ALPHA 64//the windows are lit before the night is complete
 #define LIGHT_SCALE 4//the light has no detail, the map under it has: drawn 16x smaller
 #define BLUR_RADIUS_MAX 4//1, 2, 4: strong close to the tile, weak far from it
 #define BLUR_REACH ((1+2+4)*2*LIGHT_SCALE)
@@ -64,6 +65,11 @@ bool NightFilter::nextStep()
 bool NightFilter::isVisible() const
 {
     return color.alpha()!=0;
+}
+
+qreal NightFilter::darkness() const
+{
+    return qMin(1.0,static_cast<qreal>(color.alpha())/DARK_ALPHA);
 }
 
 void NightFilter::paint(QPainter *painter,const QRectF &visible,const std::vector<MapLights> &maps)

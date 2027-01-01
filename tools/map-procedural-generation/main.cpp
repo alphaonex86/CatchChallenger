@@ -434,6 +434,7 @@ int main(int argc, char *argv[])
             //border ring (only the town INTERIOR is masked) lands on an NPC that
             //was already placed and the character is drawn inside the trunk.
             LoadMapAll::addCityTownsfolk(tiledMap, config, config.mapWidth, config.mapHeight);
+            LoadMapAll::lightWindows(tiledMap,config);
             qDebug("add city townsfolk took %lld ms", t.elapsed());
             //WALKABILITY GUARD, on the FINAL map: it has to run after the last
             //pass that can add a COLLISION — the terrain decorations and the

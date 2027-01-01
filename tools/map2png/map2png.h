@@ -42,6 +42,7 @@
 #include <tileset.h>
 
 #include "Map_client.hpp"
+#include "../../client/libqtcatchchallenger/maprender/LitWindowsItem.hpp"
 #include "../../client/libqtcatchchallenger/maprender/NightFilter.hpp"
 
 #ifndef MAP_VISUALISER_H
@@ -110,6 +111,7 @@ class MapItem : public QGraphicsItem
 public:
     MapItem(QGraphicsItem *parent = 0);
     void addMap(Tiled::Map *map, Tiled::MapRenderer *renderer);
+    void addLitWindows(Tiled::Map *map,const std::vector<std::shared_ptr<Tiled::TileLayer> > &lights);
     void setMapPosition(Tiled::Map *map, qint16 x, qint16 y);
     QRectF boundingRect() const;
     void paint(QPainter *, const QStyleOptionGraphicsItem *, QWidget *);

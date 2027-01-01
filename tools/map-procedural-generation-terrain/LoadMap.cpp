@@ -140,6 +140,7 @@ bool LoadMap::stageTilesetPool(const QString &sourceDir)
         }
         files.sort();
     }
+    static QSet<QString> stagedTargets;
     const QStringList destinations=tilesetPoolDirs();
     unsigned int staged=0;
     int destinationIndex=0;
@@ -155,10 +156,16 @@ bool LoadMap::stageTilesetPool(const QString &sourceDir)
         while(fileIndex<files.size())
         {
             const QString target=destination+QFileInfo(files.at(fileIndex)).fileName();
-            //never overwrite: the first stager wins, so --datapack keeps priority
-            //over the tilesets the tool ships itself
-            if(!QFile::exists(target))
+            //the first stager of THIS run wins, so --datapack keeps priority over the
+            //tilesets the tool ships itself; a file of a run before is out of date
+            if(!stagedTargets.contains(target))
             {
+                stagedTargets.insert(target);
+                if(QFile::exists(target) && !QFile::remove(target))
+                {
+                    std::cerr << "Unable to replace " << target.toStdString() << std::endl;
+                    return false;
+                }
                 if(!QFile::copy(source.absoluteFilePath(files.at(fileIndex)),target))
                 {
                     std::cerr << "Unable to stage " << files.at(fileIndex).toStdString()

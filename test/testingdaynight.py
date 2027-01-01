@@ -6,7 +6,8 @@ the automation channel. The night has to darken the map to blue, the doors of th
 houses have to stay lit, the day has to come back as it was. qtopengl also runs with a
 real OpenGL (software, Xvfb), with and without the blend extension an old GPU lacks. The city also gets a
 "Lights" layer holding a tile of lava and one of water: never drawn, but red and blue
-light once it is dark. The spots are those of the city of the "test" maincode: the player starts at 15,26."""
+light once it is dark. Two tiles get the property "lighton" and their lit tile into "Lights":
+it is drawn over them by night only, under the player. The spots are those of the city of the "test" maincode: the player starts at 15,26."""
 import sys
 sys.dont_write_bytecode = True
 
@@ -65,6 +66,11 @@ LAVA_LIGHT = (-3, 0)  # on the grass
 WATER_LIGHT = (-3, 1)  # touches the one of the lava, keeps its own colour
 LAVA_TILE = 416  # in animations.tsx
 WATER_TILE = 384
+WINDOW = (4, -2)
+UNDER_PLAYER = (0, 0)
+# spot: (tileset, first id of it in the map, the tile drawn there); its lit tile is the last of the sheet
+WINDOWS = {WINDOW: ("t2", 7185, 512), UNDER_PLAYER: ("t1", 6161, 289)}
+WINDOW_LIGHT = (255, 230, 60, 255)
 OWNER_FILE = "notes.txt"  # the datapack of a solo game may be a git checkout: nothing is deleted there
 
 CLIENTS = {
@@ -123,6 +129,23 @@ def run_cmd(args, cwd, timeout=COMPILE_TIMEOUT, env=None):
         return -1, f"TIMEOUT after {timeout}s"
 
 
+def add_lit_tile(name, tile):
+    """Paints the last tile of the sheet, the "lighton" of the tile. Returns its id."""
+    tsx = os.path.join(LIT_DATAPACK, "map", "tileset", name + ".tsx")
+    with open(tsx, encoding="utf-8") as f:
+        text = f.read()
+    png = os.path.join(os.path.dirname(tsx), re.search(r'<image source="([^"]+)"', text).group(1))
+    sheet = Image.open(png).convert("RGBA")
+    columns, rows = sheet.width // 16, sheet.height // 16
+    sheet.paste(WINDOW_LIGHT, ((columns - 1) * 16, (rows - 1) * 16, columns * 16, rows * 16))
+    sheet.save(png)
+    lit = columns * rows - 1
+    with open(tsx, "w", encoding="utf-8") as f:
+        f.write(text.replace("</tileset>", f'<tile id="{tile}"><properties><property name="lighton" value="{lit}"/>'
+                                           "</properties></tile></tileset>"))
+    return lit
+
+
 def make_lit_datapack():
     """Copy of the staged datapack with the light of a lava and of a water tile."""
     if os.path.isdir(LIT_DATAPACK):
@@ -138,6 +161,8 @@ def make_lit_datapack():
     cells = [0] * (width * height)
     for spot, tile in ((LAVA_LIGHT, LAVA_TILE), (WATER_LIGHT, WATER_TILE)):
         cells[PLAYER[0] + spot[0] + (PLAYER[1] + spot[1]) * width] = first_gid + tile
+    for spot, (name, first, tile) in WINDOWS.items():
+        cells[PLAYER[0] + spot[0] + (PLAYER[1] + spot[1]) * width] = first + add_lit_tile(name, tile)
     data = base64.b64encode(zlib.compress(struct.pack(f"<{len(cells)}I", *cells))).decode()
     layer = (f'<layer id="1000" name="Lights" width="{width}" height="{height}" visible="0">'
              f'<data encoding="base64" compression="zlib">{data}</data></layer>\n')
@@ -290,11 +315,20 @@ def look_at_the_night(client, problems):
     water_day, water_night = day.spot(WATER_LIGHT), night.spot(WATER_LIGHT)
     if water_night[2] / water_day[2] < 1.25 * lava_night[2] / lava_day[2]:
         problems.append(f"no blue light on the water: {water_day} -> {water_night}")
+    window_day, window_night = day.spot(WINDOW), night.spot(WINDOW)
+    # partly under the wall it would be 156, 157, 83
+    if window_night[0] < 200 or window_night[0] < 3 * window_night[2]:
+        problems.append(f"the window is not lit: {window_day} -> {window_night}")
+    if difference(back.spot(WINDOW), window_day) > 1:
+        problems.append(f"the window stays lit by day: {window_day} -> {back.spot(WINDOW)}")
+    if difference(night.spot(UNDER_PLAYER), window_night) < 40:
+        problems.append("the lit tile covers the player")
     if difference(back.spot(FAR_FROM_DOORS), ground_day) > 1:
         problems.append(f"the day did not come back: {ground_day} -> {back.spot(FAR_FROM_DOORS)}")
     look_inside(client, problems)
     return (f"ground {[round(c) for c in ground_day]} -> {[round(c) for c in ground_night]}, "
             f"door {[round(c) for c in door_day]} -> {[round(c) for c in door_night]} contrast x{contrast:.2f}, "
+            f"window {[round(c) for c in window_day]} -> {[round(c) for c in window_night]}, "
             f"lava {[round(c) for c in lava_day]} -> {[round(c) for c in lava_night]}, "
             f"water {[round(c) for c in water_day]} -> {[round(c) for c in water_night]}")
 

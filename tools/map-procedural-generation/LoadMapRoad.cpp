@@ -821,6 +821,7 @@ static void placeCityBuilding(Tiled::Map &worldMap, MapBrush::MapTemplate &temp,
         buildingRect.y=y*mapHeight+pos.second;
         buildingRect.w=temp.width;
         buildingRect.h=temp.height;
+        buildingRect.alwaysLit=slotBaseName.compare(0,5,"house")!=0;
         LoadMapAll::cityBuildingRects.push_back(buildingRect);
     }
     {
@@ -1132,15 +1133,22 @@ static bool placeOnAvenueLot(AvenueLotState &lots, MapBrush::MapTemplate &temp,
     return false;
 }
 
+//gym.tsx with another name: the properties of its tiles are kept
 static void writeGymTsx(const QString &destDir, const QString &fileName, const QString &tilesetName)
 {
+    const QString sourcePath=QCoreApplication::applicationDirPath()+"/tileset/building/gym.tsx";
+    QFile source(sourcePath);
+    if(!source.open(QFile::ReadOnly))
+    {
+        std::cerr << "Unable to read " << sourcePath.toStdString() << std::endl;
+        abort();
+    }
+    QString content=QString::fromUtf8(source.readAll());
+    content.replace("name=\"gym\"","name=\""+tilesetName+"\"");
+    content.replace("source=\"gym.png\"","source=\""+fileName+".png\"");
     QFile tsx(destDir+fileName+".tsx");
     if(tsx.open(QFile::WriteOnly))
     {
-        const QString content("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-                              "<tileset name=\""+tilesetName+"\" tilewidth=\"16\" tileheight=\"16\">\n"
-                              " <image source=\""+fileName+".png\"/>\n"
-                              "</tileset>\n");
         const QByteArray contentData(content.toUtf8());
         tsx.write(contentData.constData(),contentData.size());
         tsx.close();
@@ -1167,6 +1175,7 @@ void LoadMapAll::generateGymTilesets(const SettingsAll::SettingsExtra &setting)
     }
     src=src.convertToFormat(QImage::Format_ARGB32);
     const int overlayOffset=128;
+    const int litOffset=overlayOffset*2;//below the recolorable parts: the lit windows
     if(src.height()<=overlayOffset)
     {
         std::cerr << "tileset/gym.png has no recolor overlay part (height<=128)" << std::endl;
@@ -1178,7 +1187,26 @@ void LoadMapAll::generateGymTilesets(const SettingsAll::SettingsExtra &setting)
     //resolve against the tool's OWN source tileset/ from the run CWD and leak an
     //out-of-datapack path into the written maps. Internal name stays "gym" (the
     //per-type tileset swap matches on it).
-    src.copy(0,0,src.width(),overlayOffset).save(destDir+"gym-base.png");
+    //same height as the source: the ids of "lighton" stay right
+    QImage building(src);
+    {
+        int clearY=overlayOffset;
+        while(clearY<src.height() && clearY<litOffset)
+        {
+            int clearX=0;
+            while(clearX<src.width())
+            {
+                building.setPixel(clearX,clearY,0);
+                clearX++;
+            }
+            clearY++;
+        }
+    }
+    if(!building.save(destDir+"gym-base.png"))
+    {
+        std::cerr << "Unable to write " << (destDir+"gym-base.png").toStdString() << std::endl;
+        abort();
+    }
     writeGymTsx(destDir,"gym-base","gym");
     unsigned int indexType=0;
     while(indexType<setting.gymTypeNames.size())
@@ -1189,9 +1217,9 @@ void LoadMapAll::generateGymTilesets(const SettingsAll::SettingsExtra &setting)
             const QColor typeColor(color);
             int typeH=0,typeS=0,typeV=0;
             typeColor.getHsv(&typeH,&typeS,&typeV);
-            QImage out=src.copy(0,0,src.width(),overlayOffset);
+            QImage out(building);
             int oy=overlayOffset;
-            while(oy<src.height())
+            while(oy<src.height() && oy<litOffset)
             {
                 int ox=0;
                 while(ox<src.width())

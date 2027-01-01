@@ -347,6 +347,10 @@ public:
     //brush the decorations of every chunk, on the cells that match.
     //Runs BEFORE the vegetation so a decoration can mask the trees off itself.
     static void addTerrainDecorations(Tiled::Map &worldMap,const SettingsAll::SettingsExtra &setting);
+    //the windows lit by night: their tile "lighton" (see litTile) into the layer "Lights"
+    static void lightWindows(Tiled::Map &worldMap,const SettingsAll::SettingsExtra &setting);
+    //the tile of the same tileset to draw over this one by night, NULL if it gives no light
+    static Tiled::Tile *litTile(const Tiled::Tile * const tile);
     //the tiles a [terrain] name paints with, for the terrain match above
     static std::set<Tiled::Tile*> terrainTiles(const std::string &terrainName);
     //Tile -> [terrain] name, for "terrains=" of how-use.ini. The BORDER band of a
@@ -485,6 +489,7 @@ public:
     struct BuildingRect
     {
         unsigned int x,y,w,h;
+        bool alwaysLit;//open by night: the heal, the shop, the gym
     };
     static std::vector<BuildingRect> cityBuildingRects;
 
@@ -511,7 +516,8 @@ public:
         ChunkPass_seaContent=8,//addSeaContent: sea decorations, their bot, swimmers
         ChunkPass_groves=9,//addCityGroves
         ChunkPass_waterEncounter=10,//waterEncounterXml
-        ChunkPass_roadPath=11//drawnRoadPaths
+        ChunkPass_roadPath=11,//drawnRoadPaths
+        ChunkPass_windows=12//lightWindows
     };
     static void seedChunk(const unsigned int &seed, const unsigned int &chunkX, const unsigned int &chunkY,
                           const ChunkPass &pass);

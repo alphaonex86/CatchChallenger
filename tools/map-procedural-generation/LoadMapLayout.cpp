@@ -964,3 +964,98 @@ std::string LoadMapAll::waterEncounterXml(const Tiled::Map &worldMap,const unsig
     std::sort(picked.begin(),picked.end(),monsterIdGreater);
     return encounterXml("water",picked,setting);
 }
+
+Tiled::Tile *LoadMapAll::litTile(const Tiled::Tile * const tile)
+{
+    if(tile==NULL)
+        return NULL;
+    const QString lightOn=tile->property("lighton").toString();
+    if(lightOn.isEmpty())
+        return NULL;
+    bool ok=false;
+    const int id=lightOn.toInt(&ok);
+    Tiled::Tile * const lit=ok?tile->tileset()->tileAt(id):NULL;
+    if(lit==NULL)
+        std::cerr << "tileset " << tile->tileset()->name().toStdString() << ", tile " << tile->id()
+                  << ": lighton=" << lightOn.toStdString() << " is no tile of it" << std::endl;
+    return lit;
+}
+
+void LoadMapAll::lightWindows(Tiled::Map &worldMap,const SettingsAll::SettingsExtra &setting)
+{
+    Tiled::TileLayer * const lights=LoadMap::searchTileLayerByName(worldMap,"Lights");
+    if(lights==NULL)
+    {
+        std::cerr << "no layer Lights, the windows stay dark by night" << std::endl;
+        return;
+    }
+    //the highest first: a window under something else is not seen
+    std::vector<const Tiled::TileLayer *> layers;
+    int layerIndex=worldMap.layerCount()-1;
+    while(layerIndex>=0)
+    {
+        const Tiled::Layer * const layer=worldMap.layerAt(layerIndex);
+        if(layer->isTileLayer() && layer!=lights)
+            layers.push_back(static_cast<const Tiled::TileLayer *>(layer));
+        layerIndex--;
+    }
+    unsigned int litCount=0,windowCount=0;
+    unsigned int lastChunk=setting.mapXCount*setting.mapYCount;
+    unsigned int rectIndex=0;
+    while(rectIndex<cityBuildingRects.size())
+    {
+        const BuildingRect &rect=cityBuildingRects.at(rectIndex);
+        const unsigned int chunk=rect.x/setting.mapWidth+rect.y/setting.mapHeight*setting.mapXCount;
+        if(chunk!=lastChunk)
+            seedChunk(setting.seed,chunk%setting.mapXCount,chunk/setting.mapXCount,ChunkPass_windows);
+        lastChunk=chunk;
+        std::vector<Tiled::Tile *> lit(rect.w*rect.h,NULL);
+        unsigned int cell=0;
+        while(cell<lit.size())
+        {
+            unsigned int index=0;
+            while(index<layers.size() && lit.at(cell)==NULL)
+            {
+                lit[cell]=litTile(layers.at(index)->cellAt(rect.x+cell%rect.w,rect.y+cell/rect.w).tile());
+                index++;
+            }
+            cell++;
+        }
+        //the tiles side by side are one window: lit or dark as a whole
+        cell=0;
+        while(cell<lit.size())
+        {
+            if(lit.at(cell)!=NULL)
+            {
+                const bool on=rect.alwaysLit || (unsigned int)(customRand("lit-window")%100)<setting.litWindowPercent;
+                windowCount++;
+                if(on)
+                    litCount++;
+                std::vector<unsigned int> todo(1,cell);
+                while(!todo.empty())
+                {
+                    const unsigned int current=todo.back();
+                    todo.pop_back();
+                    Tiled::Tile * const tile=lit.at(current);
+                    if(tile!=NULL)
+                    {
+                        lit[current]=NULL;
+                        if(on)
+                            lights->setCell(rect.x+current%rect.w,rect.y+current/rect.w,Tiled::Cell(tile));
+                        if(current%rect.w>0)
+                            todo.push_back(current-1);
+                        if(current%rect.w+1<rect.w)
+                            todo.push_back(current+1);
+                        if(current>=rect.w)
+                            todo.push_back(current-rect.w);
+                        if(current+rect.w<lit.size())
+                            todo.push_back(current+rect.w);
+                    }
+                }
+            }
+            cell++;
+        }
+        rectIndex++;
+    }
+    std::cout << "windows: " << litCount << " of " << windowCount << " lit by night" << std::endl;
+}

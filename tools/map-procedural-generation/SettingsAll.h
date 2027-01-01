@@ -143,6 +143,7 @@ public:
         //key-building / bot generation
         bool doGym;
         unsigned int gymTrainers;
+        unsigned int litWindowPercent;
         std::vector<unsigned int> shopItems;
         //[building] waterWalkItems: what the datapack's map/layers.xml asks for to
         //WALK ON the Water layer (<monstersCollision layer="Water" type="walkOn"

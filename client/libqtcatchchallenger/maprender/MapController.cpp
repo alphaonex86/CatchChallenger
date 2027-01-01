@@ -1,4 +1,5 @@
 #include "ClientPlantWithTimer.hpp"
+#include "LitWindowsItem.hpp"
 #include "MapItem.hpp"
 #include "MapController.hpp"
 #include "../libqtcatchchallenger/QtDatapackClientLoader.hpp"
@@ -563,6 +564,7 @@ void MapController::setColor(const QColor &color, const uint32_t &timeInMS)
         updateColorTimer.start();
     else
         updateColorTimer.stop();
+    LitWindowsItem::opacity=nightFilter.darkness();
     viewport()->update();
 }
 
@@ -603,6 +605,7 @@ void MapController::updateColor()
 {
     if(!nightFilter.nextStep())
         updateColorTimer.stop();
+    LitWindowsItem::opacity=nightFilter.darkness();
     viewport()->update();
 }
 
