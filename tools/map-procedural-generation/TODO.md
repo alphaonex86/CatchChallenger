@@ -69,7 +69,7 @@ An architecture change is what is wanted here (roof shape, floors, porch, shop
 front...), not a colour change.
 
 ### 2.2 Town furniture
-No template exists for: fences, wells, statues. Drawn as a small tmx like `on-walkable/flower/bed/bed.tmx`, the decoration pass
+No template exists for: fences, statues. Drawn as a small tmx like `on-walkable/flower/bed/bed.tmx`, the decoration pass
 of 1.1 can place them.
 
 ### 2.3 Small details
