@@ -13,7 +13,7 @@ RUN_TIMEOUT = 300
 
 
 def one_town_datapack(datapack, target):
-    """Copy datapack with a single town of its generated world. Returns the town."""
+    """Copy datapack with a single town of its generated world and the test maps. Returns the town."""
     world = os.path.join(datapack, "map", "main", "generated")
     with open(os.path.join(world, "start.xml"), encoding="utf-8") as f:
         start = f.read()
@@ -26,6 +26,8 @@ def one_town_datapack(datapack, target):
         shutil.copytree(os.path.join(world, name), os.path.join(label, name))
     for name in ("informations.xml", "start.xml"):
         shutil.copy(os.path.join(world, name), label)
+    # its maps use what the generated world has not, the fishing for example
+    shutil.copytree(os.path.join(datapack, "map", "main", "test"), os.path.join(target, "map", "main", "test"))
     first = re.search(r"<start\b.*?</start>", start, re.DOTALL).group(0)
     with open(os.path.join(label, "start.xml"), "w", encoding="utf-8") as f:
         f.write(re.sub(r"<start\b.*</start>", lambda _: first, start, flags=re.DOTALL))

@@ -1176,7 +1176,7 @@ static void writeBotSkinTd(std::ostringstream &body, const std::string &skinUrl,
 
 // ── Location image helper ────────────────────────────────────────────
 
-static std::string locationImageName(const std::string &layerName)
+std::string locationImageName(const std::string &layerName)
 {
     // Map layer names to image filenames (matching PHP $full_monsterType_name_top)
     if(layerName=="Grass") return "Grass";

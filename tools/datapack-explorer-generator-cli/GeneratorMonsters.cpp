@@ -255,7 +255,7 @@ static void buildReverseLookups()
 
     static const struct { const char *xmlName; const char *displayName; } s_wildTypes[]={
         {"grass","Grass"},{"water","Water"},{"cave","Cave"},{"lava","Lava"},
-        {"waterRod","Water rod"},{"waterSuperRod","Super rod"},{nullptr,nullptr}
+        {"waterRod","Water (Rod)"},{"waterSuperRod","Water (Super Rod)"},{nullptr,nullptr}
     };
     std::unordered_map<uint16_t,uint32_t> monsterLuck;
 
@@ -1111,7 +1111,7 @@ void generate()
                         else
                             body << "<td colspan=\"2\">Unknown map</td>\n";
                         body << "<td>\n"
-                             << "<img src=\"/images/datapack-explorer/" << layerName << ".png\" alt=\"\" class=\"locationimg\" width=\"16px\" height=\"16px\">" << layerName
+                             << "<img src=\"/images/datapack-explorer/" << GeneratorMaps::locationImageName(layerName) << ".png\" alt=\"\" class=\"locationimg\" width=\"16px\" height=\"16px\">" << layerName
                              << "</td>\n<td>\n";
                         if(e->minLevel==e->maxLevel)
                             body << (unsigned)e->minLevel;
