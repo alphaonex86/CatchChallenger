@@ -29,6 +29,7 @@ Public API:
 """
 
 import os
+import cmd_helpers
 import test_config
 
 TMPFS_BUILD_ROOT = test_config.TMPFS_BUILD_ROOT
@@ -37,6 +38,12 @@ PYCACHE_PREFIX = test_config.PYCACHE_DIR
 # not remove it. all.sh sweeps it.
 SHARED_CLIENT_BUILD = os.path.join(TMPFS_BUILD_ROOT,
                                    "client/qtcpu800x600/build/testing-cpu")
+
+# A script started alone uses the cache of all.sh, else it compiles all again.
+os.environ.setdefault("CCACHE_DIR", test_config.CCACHE_ROOT)
+os.environ.setdefault("CCACHE_BASEDIR", os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+for _name, _value in cmd_helpers.CCACHE_TUNING.items():
+    os.environ.setdefault(_name, _value)
 
 
 def build_path(*parts):

@@ -55,6 +55,9 @@ def ccache_dir():
 # override but guarantees we never silently dump the cache onto tmpfs.
 os.environ.setdefault("CCACHE_DIR", ccache_dir())
 
+# Before every local compile: others work on this host.
+NICE_COMPILE = ["nice", "-n", "19", "ionice", "-c", "3"]
+
 # Sidecar file for the "local" host (no entry in remote_nodes.json). Same
 # semantics as the per-execution_node benchmark_disabled_tools field; lives
 # under ~/.cache so it survives but doesn't pollute the repo.

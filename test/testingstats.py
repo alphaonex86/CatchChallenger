@@ -253,7 +253,7 @@ def start_server_under_valgrind():
                "--show-leak-kinds=all",
                "--track-origins=yes",
                "--errors-for-leak-kinds=definite,possible"]
-    args = NICE_PREFIX + wrapper + [binary]
+    args = wrapper + [binary]
     diagnostic.record_cmd(args, SERVER_BUILD)
     log_info(f"starting server under valgrind on :{SERVER_PORT}")
     env = os.environ.copy()
@@ -376,7 +376,7 @@ def start_stats():
     if not os.path.isfile(binary):
         log_fail("stats start", f"binary missing: {binary}")
         return False
-    args = NICE_PREFIX + [binary]
+    args = [binary]
     diagnostic.record_cmd(args, STATS_BUILD)
     log_info(f"starting stats client → {SERVER_HOST}:{SERVER_PORT}")
     stats_proc = subprocess.Popen(
@@ -520,7 +520,7 @@ def run_stats_listen_failure_case():
     bad_sock = os.path.join(STATS_BUILD, "no-such-dir",
                             "catchchallenger-stats.sock")
     write_stats_settings(sock_override=bad_sock)
-    args = NICE_PREFIX + [binary]
+    args = [binary]
     diagnostic.record_cmd(args, STATS_BUILD)
     log_info(f"starting stats with unbindable socket: {bad_sock}")
     proc = subprocess.Popen(
@@ -570,7 +570,7 @@ def run_client_until_on_map():
     log_info(f"client: {CLIENT_CPU_BIN} {' '.join(args)}")
     env = os.environ.copy()
     env["QT_QPA_PLATFORM"] = "offscreen"
-    cmd = NICE_PREFIX + [binary] + args
+    cmd = [binary] + args
     diagnostic.record_cmd(cmd, CLIENT_CPU_BUILD)
     proc = subprocess.Popen(
         cmd, cwd=CLIENT_CPU_BUILD,

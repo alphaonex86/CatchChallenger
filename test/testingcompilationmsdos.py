@@ -35,7 +35,7 @@ import diagnostic
 import wall_cap
 wall_cap.arm()
 import cleanup_helpers
-from cmd_helpers import clamp_local
+from cmd_helpers import CCACHE_RECACHE, clamp_local
 
 build_paths.ensure_root()
 
@@ -232,15 +232,10 @@ def build_server():
     build = NICE_PREFIX_COMPILE + ["cmake", "--build", SERVER_BUILD, "-j", NPROC]
     rc, out = run_cmd(build, SERVER_BUILD, env=env)
     if rc != 0:
-        # ccache flush + one retry (project policy for transient cache misses).
+        # one retry without reading ccache: a bad entry gives phantom errors
         if shutil.which("ccache"):
-            log_info("build failed; flushing ccache and retrying once")
-            try:
-                subprocess.run(["ccache", "-C"], capture_output=True,
-                               text=True, timeout=120)
-            except (OSError, subprocess.SubprocessError):
-                pass
-            rc, out = run_cmd(build, SERVER_BUILD, env=env)
+            log_info("build failed; retrying once without reading ccache")
+            rc, out = run_cmd(CCACHE_RECACHE + build, SERVER_BUILD, env=env)
     if rc != 0:
         _fc.set_extras(name, compile_output=(out or ""))
         log_fail(name, f"cmake build failed (rc={rc})")

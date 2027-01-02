@@ -48,8 +48,7 @@ you need to verify that the produced .app actually launches, copy the
 The optimisation knobs (ccache + ninja + lld) are explicit per the
 user's request. mold has no Mach-O backend (its mac support project
 "sold" is unmaintained), so cross-link uses lld; ccache caches every .o
-across runs in <prefix>/ccache (pinned so `ccache -C` on the retry path
-can't wipe the workstation's shared cache).
+across runs in <prefix>/ccache.
 """
 
 # Drop the .pyc cache for this process so import diagnostic / build_paths
@@ -193,8 +192,7 @@ def log_fail(name, detail=""):
 def osx_run(cmd, timeout=COMPILE_TIMEOUT):
     """Run a build-pipeline shell snippet locally via `bash -c`. Env:
     OSX_ENV_SH sourced when present, osxcross target/bin on PATH, and
-    CCACHE_DIR pinned inside the prefix so the retry path's `ccache -C`
-    can never wipe this workstation's shared cache."""
+    CCACHE_DIR inside the prefix."""
     timeout = clamp_local(timeout)
     wrapped = (f"[ -f {shlex.quote(OSX_ENV_SH)} ] && "
                f". {shlex.quote(OSX_ENV_SH)} >/dev/null 2>&1; "
@@ -387,15 +385,14 @@ def build_target(pro_rel, label):
     build_cmd = f"{OSX_CMAKE} --build {build_dir} --target {target} -j$(nproc) 2>&1"
     rc, out = osx_run(build_cmd, timeout=COMPILE_TIMEOUT)
     if rc != 0:
-        log_info(f"build failed; flushing the mac ccache and retrying once ({label})")
-        osx_run("ccache -C 2>/dev/null || true", timeout=120)
-        rc, out = osx_run(build_cmd, timeout=COMPILE_TIMEOUT)
+        log_info(f"build failed; retrying once without reading ccache ({label})")
+        rc, out = osx_run("CCACHE_RECACHE=1 " + build_cmd, timeout=COMPILE_TIMEOUT)
     if rc != 0:
         _fc.set_extras(name,
                        host="localhost",
                        cmd=f"bash -c {build_cmd!r}",
                        compile_output=(out or ""))
-        log_fail(name, f"ninja build failed (rc={rc}) [retried after ccache -C]")
+        log_fail(name, f"ninja build failed (rc={rc}) [retried without ccache]")
         if out.strip():
             print(out[-3000:])
         return None

@@ -33,7 +33,7 @@ sys.dont_write_bytecode = True
 import os, sys, signal, subprocess, threading, shutil, multiprocessing, json, re, time, glob
 import build_paths
 import diagnostic
-from cmd_helpers import clamp_local
+from cmd_helpers import CCACHE_RECACHE, clamp_local
 
 build_paths.ensure_root()
 
@@ -684,18 +684,13 @@ def build_android_apk(pro_file, build_dir, label):
     rc, out = run_cmd(build_args, build_dir, env=env)
     if rc != 0:
         if shutil.which("ccache"):
-            log_info(f"build failed; flushing ccache and retrying once ({label})")
-            try:
-                subprocess.run(["ccache", "-C"], capture_output=True,
-                               text=True, timeout=120)
-            except (OSError, subprocess.SubprocessError) as exc:
-                log_info(f"ccache -C raised {exc!r}; retrying anyway")
-            rc, out = run_cmd(build_args, build_dir, env=env)
+            log_info(f"build failed; retrying once without reading ccache ({label})")
+            rc, out = run_cmd(CCACHE_RECACHE + build_args, build_dir, env=env)
         if rc != 0:
             import shlex as _shlex
             cmd_str = " ".join(_shlex.quote(a) for a in build_args)
             _fc.set_extras(name, cmd=cmd_str, compile_output=(out or ""))
-            log_fail(name, f"cmake build failed (rc={rc}) [retried after ccache -C]")
+            log_fail(name, f"cmake build failed (rc={rc}) [retried without ccache]")
             if out.strip():
                 print(out[-8000:])
             return None

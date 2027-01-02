@@ -220,7 +220,7 @@ def _cmake_build(src_dir, build_dir, defs, label):
     r1 = subprocess.run(cfg, capture_output=True, text=True, timeout=BUILD_TIMEOUT)
     if r1.returncode != 0:
         return r1.returncode, r1.stdout + r1.stderr
-    bld = ["cmake", "--build", build_dir, "--", "-j", str(os.cpu_count() or 1)]
+    bld = [*bh.NICE_COMPILE, "cmake", "--build", build_dir, "--", "-j", str(os.cpu_count() or 1)]
     r2 = subprocess.run(bld, capture_output=True, text=True, timeout=BUILD_TIMEOUT)
     return r2.returncode, r2.stdout + r2.stderr
 

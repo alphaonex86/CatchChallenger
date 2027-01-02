@@ -177,6 +177,9 @@ if [ "$ONLY_FAILED" = "1" ] && [ ! -f "$FAILED_JSON" ]; then
     exit 0
 fi
 
+. ./run_lock.sh
+take_run_lock "$TMPFS_ROOT" || exit 1
+
 sweep_own_scratch "$TMPFS_ROOT"
 
 if [ "$ONLY_FAILED" = "0" ]; then

@@ -303,7 +303,7 @@ def start_server(build_dir, bin_name=SERVER_BIN_NAME):
     for k, v in diagnostic.runtime_env(DIAG).items():
         env[k] = v
     wrapper = diagnostic.runtime_wrapper(DIAG)
-    srv_args = NICE_PREFIX + wrapper + [binary]
+    srv_args = wrapper + [binary]
     diagnostic.record_cmd(srv_args, build_dir)
     server_proc = subprocess.Popen(
         srv_args, cwd=build_dir,
@@ -361,7 +361,7 @@ def run_client_async(build_dir, bin_name, args, env):
                     "--args", binary] + args
     else:
         gdb_args = [binary] + args
-    cli_args = NICE_PREFIX + gdb_args
+    cli_args = gdb_args
     diagnostic.record_cmd(cli_args, build_dir)
     proc = subprocess.Popen(
         cli_args, cwd=build_dir,

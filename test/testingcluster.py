@@ -1150,7 +1150,8 @@ def _xml_gameserver(port, db_kind, max_players, mirror):
 # ── build helpers ────────────────────────────────────────────────────────────
 def cmake_configure_and_build(subdir, build_dir, extra_flags):
     os.makedirs(build_dir, exist_ok=True)
-    cmd = ["cmake", "-S", os.path.join(ROOT, subdir), "-B", build_dir] + extra_flags
+    cmd = ["nice", "-n", "19", "ionice", "-c", "3",
+           "cmake", "-S", os.path.join(ROOT, subdir), "-B", build_dir] + extra_flags
     p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if p.returncode != 0:
         return False, f"cmake configure {subdir} failed (rc={p.returncode})\n" + \

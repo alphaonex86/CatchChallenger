@@ -48,10 +48,10 @@ class Toolchain:
             cfg += ["-G", "Ninja"]
         cfg += [f"-D{k}={v}" for k, v in defs.items()]
         bh.drop_stale_cmake_cache(build_dir, os.path.join(bh.REPO_ROOT, src_subdir))
-        for step in (cfg, ["cmake", "--build", build_dir, "-j", str(os.cpu_count() or 1)]):
+        for step in (cfg, [*bh.NICE_COMPILE, "cmake", "--build", build_dir, "-j", str(os.cpu_count() or 1)]):
             rc, sout, serr, _ = bh.run_capture(step, timeout=timeout)
             if rc != 0:
-                return None, f"{' '.join(step[:2])} failed:\n{(sout + serr)[-3000:]}"
+                return None, f"{' '.join(step)} failed:\n{(sout + serr)[-3000:]}"
         out_dir = os.path.join(build_dir, out_subdir)
         os.makedirs(out_dir, exist_ok=True)
         stripped = os.path.join(out_dir, bin_name)

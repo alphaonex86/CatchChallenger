@@ -459,7 +459,7 @@ def build_stage1():
     if rc != 0:
         bh.print_local_build_error("stage1", "cmake configure", sout, serr)
         return None
-    bld = ["cmake", "--build", STAGE1_BUILD, "--", "-j", str(os.cpu_count() or 1)]
+    bld = [*bh.NICE_COMPILE, "cmake", "--build", STAGE1_BUILD, "--", "-j", str(os.cpu_count() or 1)]
     rc, sout, serr, _ = bh.run_capture(bld, timeout=900)
     if rc != 0:
         bh.print_local_build_error("stage1", "cmake build", sout, serr)
@@ -536,7 +536,7 @@ def build_stage2(workload_cpp, build_dir):
         bh.print_local_build_error("stage2", "cmake configure", sout, serr)
         return None
     bh.record_libs("local", sout)
-    bld = ["cmake", "--build", build_dir, "--", "-j", str(os.cpu_count() or 1)]
+    bld = [*bh.NICE_COMPILE, "cmake", "--build", build_dir, "--", "-j", str(os.cpu_count() or 1)]
     rc, sout, serr, _ = bh.run_capture(bld, timeout=1800)
     if rc != 0:
         bh.print_local_build_error("stage2", "cmake build", sout, serr)

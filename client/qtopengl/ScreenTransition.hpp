@@ -86,6 +86,7 @@ protected:
     void toLoading(QString text);
     void goToServerList();
     void goToMap();
+    void currentMapLoaded();
     void render();
     void paintEvent(QPaintEvent * event) override;
     void is_started(bool started);

@@ -998,7 +998,7 @@ def start_server(build_dir, bin_name=SERVER_BIN_NAME,
     for k, v in diagnostic.runtime_env(DIAG).items():
         env[k] = v
     wrapper = diagnostic.runtime_wrapper(DIAG)
-    srv_args = NICE_PREFIX + wrapper + [binary]
+    srv_args = wrapper + [binary]
     diagnostic.record_cmd(srv_args, build_dir)
     # rlimits to catch the runaway-CPU / runaway-alloc patterns
     # that the harness watchdog otherwise only notices at the 2 h
@@ -1116,9 +1116,9 @@ def run_client(build_dir, bin_name, args, label, timeout=CLIENT_TIMEOUT,
         run_args = wrapper + [binary] + args
     else:
         run_args = [binary] + args
-    diagnostic.record_cmd(NICE_PREFIX + run_args, build_dir)
+    diagnostic.record_cmd(run_args, build_dir)
     proc = subprocess.Popen(
-        NICE_PREFIX + run_args, cwd=build_dir,
+        run_args, cwd=build_dir,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
         preexec_fn=process_helpers.setsid_and_pdeathsig)
     output_lines = []

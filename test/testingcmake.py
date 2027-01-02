@@ -40,7 +40,7 @@ sensitive to them).
 import sys
 sys.dont_write_bytecode = True
 
-import os, subprocess, multiprocessing, json, time, shutil
+import os, subprocess, multiprocessing, json, time, shutil, tempfile
 import diagnostic
 import wall_cap
 wall_cap.arm()
@@ -222,6 +222,27 @@ def configure_one(cmakelists_path):
     return (label, True, "", elapsed)
 
 
+def check_run_lock():
+    """A second all.sh waits for the first one, and starts when it ends."""
+    label = "all.sh: one full run at a time"
+    t0 = time.monotonic()
+    with tempfile.TemporaryDirectory() as root:
+        cmd = ["bash", "-c", '. ./run_lock.sh && take_run_lock "$0" && echo running && read -r end', root]
+        def start():
+            return subprocess.Popen(cmd, cwd=os.path.join(ROOT, "test"), text=True, stdin=subprocess.PIPE,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        first = start()
+        said = [first.stdout.readline().strip()]
+        second = start()
+        said.append(second.stdout.readline().strip())
+        first.communicate("end\n", timeout=30)
+        if "waiting" in said[1]:
+            said.append(second.stdout.readline().strip())
+        second.communicate("end\n", timeout=30)
+    ok = len(said) == 3 and said[0] == "running" and said[2] == "running"
+    return label, ok, "" if ok else f"unexpected order: {said}", time.monotonic() - t0
+
+
 def main():
     # Resume support — failed.json says "only retry these" when present.
     failed_cases = None
@@ -279,6 +300,12 @@ def main():
                 log_pass(f"configure {label}", secs)
             else:
                 log_fail(f"configure {label}", msg, secs)
+    r = check_run_lock()
+    results.append(r)
+    if r[1]:
+        log_pass(r[0], r[3])
+    else:
+        log_fail(r[0], r[2], r[3])
     total = time.monotonic() - t_start
 
     print(f"\n{C_CYAN}============================================================{C_RESET}")

@@ -419,7 +419,7 @@ def build_pro_remote(host, port, cmake, pro_rel, label, use_mold, remote_dir):
     _gen = ("-G Ninja -DCMAKE_MAKE_PROGRAM=/usr/bin/ninja "
             if (not _node or _node.get("has_ninja", True)) else "")
     if _node is None or _node.get("has_ccache", True):
-        _ccache_env = f"CCACHE_DIR={remote_dir}/ccache "
+        _ccache_env = _rb.ccache_shell(remote_dir)
         _ccache_mkdir = f"mkdir -p {remote_dir}/ccache && "
     else:
         _ccache_env = "CCACHE_DISABLE=1 "

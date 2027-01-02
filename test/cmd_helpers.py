@@ -40,6 +40,18 @@ NICE_SHELL = (
     "command -v ionice >/dev/null && NICE=\"$NICE ionice -c 3\"; "
 )
 
+# One build tree must hit what another one cached: no build dir in the key, and
+# the content of a file counts, not its inode (rsync makes new ones).
+CCACHE_TUNING = {
+    "CCACHE_NOHASHDIR": "1",
+    "CCACHE_SLOPPINESS": "time_macros,include_file_mtime,include_file_ctime,"
+                         "file_stat_matches",
+}
+# Before the command of a failed build to retry it: compiles again what this
+# build needs and replaces a bad entry. Never "ccache -C": one broken source
+# would empty the cache of every build of every session.
+CCACHE_RECACHE = ["env", "CCACHE_RECACHE=1"]
+
 
 # ── tool availability ──────────────────────────────────────────────────────
 # Wraps shutil.which() so testing*.py can fall back gracefully when an

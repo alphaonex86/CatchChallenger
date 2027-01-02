@@ -105,7 +105,7 @@ def build():
         cfg += ["-G", "Ninja"]
     bh.drop_stale_cmake_cache(BUILD_DIR, SRC_DIR)
     for stage, cmd in (("cmake configure", cfg),
-                       ("cmake build", ["cmake", "--build", BUILD_DIR, "-j", str(os.cpu_count() or 1)])):
+                       ("cmake build", [*bh.NICE_COMPILE, "cmake", "--build", BUILD_DIR, "-j", str(os.cpu_count() or 1)])):
         rc, sout, serr, _ = bh.run_capture(cmd, timeout=1800)
         if rc != 0:
             bh.print_local_build_error(NAME, stage, sout, serr)

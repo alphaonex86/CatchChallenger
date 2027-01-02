@@ -287,7 +287,7 @@ def _cmake_build(src_dir, build_dir, extra_defs=None, label="build"):
     # Record which libs (system vs vendored) the local build linked, for
     # the "local" node's history record (no-op on a non-CC configure log).
     bh.record_libs("local", sout)
-    bld = ["cmake", "--build", build_dir, "--", "-j", str(os.cpu_count() or 1)]
+    bld = [*bh.NICE_COMPILE, "cmake", "--build", build_dir, "--", "-j", str(os.cpu_count() or 1)]
     rc, sout, serr, _ = bh.run_capture(bld, timeout=BUILD_TIMEOUT)
     if rc != 0:
         bh.print_local_build_error(label, "cmake build", sout, serr)

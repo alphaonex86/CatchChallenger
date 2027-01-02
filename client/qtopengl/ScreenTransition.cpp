@@ -1183,6 +1183,8 @@ void ScreenTransition::connectToSubServer(const int indexSubServer)
             abort();*/
         if(!connect(ccmap,&CCMap::error,this,&ScreenTransition::errorString))
             abort();
+        if(!connect(ccmap,&CCMap::currentMapLoaded,this,&ScreenTransition::currentMapLoaded))
+            abort();
     }
     ccmap->setVar(connexionManager);
     //Re-wire the QLocalServer automation channel to the freshly (re)created
@@ -1291,12 +1293,6 @@ void ScreenTransition::goToMap()
     setBackground(ccmap);
     setForeground(overmap);
     setAbove(nullptr);
-    //if --closewhenonmap CLI arg was set, close 1s after spawning
-    if(CliClientOptions::closeWhenOnMap)
-    {
-        std::cerr << "CliClientOptions: --closewhenonmap, exiting in 1s" << std::endl;
-        QTimer::singleShot(1000,QCoreApplication::instance(),&QCoreApplication::quit);
-    }
     //--test-dialogoverflow: push a long text into the dialog and self-check it
     //never overflows (the --test-clicksign hook lives in the shared map controller)
     if(CliClientOptions::dialogOverflowTest)
@@ -1316,6 +1312,17 @@ void ScreenTransition::goToMap()
     {
         std::cerr << "CliClientOptions: --dropsenddataafteronmap, dropping all client->server traffic from now on" << std::endl;
         CatchChallenger::Api_protocol::dropOutputAfterOnMap=true;
+    }
+}
+
+//the map loads in another thread: on a busy PC well after goToMap()
+void ScreenTransition::currentMapLoaded()
+{
+    //if --closewhenonmap CLI arg was set, close 1s after the map is shown
+    if(CliClientOptions::closeWhenOnMap)
+    {
+        std::cerr << "CliClientOptions: --closewhenonmap, exiting in 1s" << std::endl;
+        QTimer::singleShot(1000,QCoreApplication::instance(),&QCoreApplication::quit);
     }
     if(!CliClientOptions::takeScreenshotPath.isEmpty())
     {

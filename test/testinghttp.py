@@ -649,7 +649,7 @@ def _spawn_and_wait_bind(binary, build_dir):
     for k, v in diagnostic.runtime_env(DIAG).items():
         env[k] = v
     wrapper = diagnostic.runtime_wrapper(DIAG)
-    srv_args = NICE_PREFIX + wrapper + [binary]
+    srv_args = wrapper + [binary]
     diagnostic.record_cmd(srv_args, build_dir)
     proc = subprocess.Popen(
         srv_args, cwd=build_dir,
@@ -815,12 +815,12 @@ def run_client(build_dir, bin_name, args, label, timeout=CLIENT_TIMEOUT,
     else:
         gdb_args = [binary] + args
     timeout = clamp_local(timeout)
-    diagnostic.record_cmd(NICE_PREFIX + gdb_args, build_dir)
+    diagnostic.record_cmd(gdb_args, build_dir)
     # Continuous reader so a refused connection or stateChanged(0)-after-(1)
     # transition kills the client immediately instead of waiting out
     # the timeout. Same logic as testingserver.py's run_client.
     proc = subprocess.Popen(
-        NICE_PREFIX + gdb_args, cwd=build_dir,
+        gdb_args, cwd=build_dir,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
         preexec_fn=process_helpers.setsid_and_pdeathsig)
     output_lines = []

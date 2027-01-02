@@ -653,14 +653,14 @@ def _start_and_wait_bind(label, args, cwd, timeout, wrap_with_valgrind):
                        "--show-leak-kinds=all",
                        "--track-origins=yes",
                        "--errors-for-leak-kinds=definite,possible"]
-            full = NICE_PREFIX + wrapper + list(args)
+            full = wrapper + list(args)
         # Per-operator policy: no phase in testinggateway.py exceeds
         # 30 s. SERVER_READY_TIMEOUT is already 30 s and the valgrind
         # wrapper adds <10 s to "correctly bind:" output; no need to
         # multiply.
         # (was: timeout = max(timeout * 10, timeout))
     else:
-        full = NICE_PREFIX + list(args)
+        full = list(args)
     diagnostic.record_cmd(full, cwd)
     proc = subprocess.Popen(
         full, cwd=cwd,
@@ -900,7 +900,7 @@ def run_client(label):
         timeout = clamp_local(EXTERNAL_CLIENT_TIMEOUT)
     else:
         timeout = clamp_local(CLIENT_TIMEOUT)
-    cmd = NICE_PREFIX + [binary] + args
+    cmd = [binary] + args
     diagnostic.record_cmd(cmd, CLIENT_BUILD)
     proc = subprocess.Popen(
         cmd, cwd=CLIENT_BUILD,

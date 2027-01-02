@@ -22,7 +22,7 @@ Always call cleanup_remote_node() when done so the work dir does not
 linger on the remote node.
 """
 
-import os, json, re, subprocess, threading, signal
+import os, json, re, subprocess, threading, signal, traceback
 import diagnostic as _diag_mod
 import cmd_helpers as _ch
 import soname_compat as _soname
@@ -616,12 +616,20 @@ def configure_timeout_for(label):
     return CONFIGURE_TIMEOUT_DEFAULT
 
 
+def ccache_shell(remote_dir):
+    """Environment of every compile on a node, all in one cache. The 5 GB by
+    default are full after one matrix: what goes out is compiled again."""
+    tuning = " ".join(f"{k}={v}" for k, v in _ch.CCACHE_TUNING.items())
+    return (f"CCACHE_DIR={remote_dir}/ccache CCACHE_BASEDIR={remote_dir} "
+            f"CCACHE_MAXSIZE=15G {tuning} ")
+
+
 def build_jobs_args():
     """Arguments of cmake --build on a node. The containers share the CPU of this
-    host and build together: share its cores, and start nothing more once the
-    load (the one of the host, seen from inside) reaches them."""
+    host and build together, so they share its cores. No limit on the load: the
+    work of the others would stop the build until its timeout."""
     nodes = max(1, len(REMOTE_NODES))
-    return f"-j$(( $(nproc) * 2 / {nodes} + 1 )) -- -l$(nproc)"
+    return f"-j$(( $(nproc) * 2 / {nodes} + 1 ))"
 
 
 def compile_timeout_for(label):
@@ -909,7 +917,7 @@ def _build_pro_remote(host, port, cmake, pro_rel, label, use_mold,
     kept for source compatibility — _detect_qmake now returns a path
     to cmake on the remote node. `need_stash` is no longer used (it
     was a workaround for a qmake6 toolchain.prf bug)."""
-    import cmake_helpers as _ch
+    import cmake_helpers
     base_name = os.path.basename(pro_rel).replace('.pro', '')
     suffix = _diag_mod.build_dir_suffix(diag)
     if cxx_version:
@@ -921,13 +929,13 @@ def _build_pro_remote(host, port, cmake, pro_rel, label, use_mold,
     else:
         name = f"compile {pro_rel} ({label})"
     try:
-        target, configure_flags, source_subdir = _ch.pro_to_cmake_target(pro_rel)
+        target, configure_flags, source_subdir = cmake_helpers.pro_to_cmake_target(pro_rel)
     except KeyError:
         return (name, False, f"no cmake target mapping for {pro_rel}")
     flag_args = " ".join(configure_flags)
     define_opts = ""
     if extra_defines:
-        cmake_opts, _ = _ch.classify_extra_defines(extra_defines)
+        cmake_opts, _ = cmake_helpers.classify_extra_defines(extra_defines)
         define_opts = " ".join(cmake_opts)
     cxx_arg = ""
     if cxx_version:
@@ -1003,26 +1011,7 @@ def _build_pro_remote(host, port, cmake, pro_rel, label, use_mold,
     # and make rebuild the wrong things.
     sync_node_clock(host, port, work_dirs=[remote_dir])
     if use_ccache:
-        # CCACHE_BASEDIR: ccache rewrites every absolute path that starts
-        # with the basedir to a path relative to it before hashing, so the
-        # same source tree compiled under /tmp/catchchallenger-test/...
-        # produces identical hashes across runs even if a future change
-        # moves the work_dir.
-        # CCACHE_NOHASHDIR=1: stop hashing the compile CWD, otherwise the
-        # build_dir's per-target subpath leaks into the cache key and a
-        # second `cmake --build` of the SAME source still misses.
-        # CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime,
-        # file_stat_matches: tolerate __TIME__/__DATE__ macros and let
-        # ccache trust file content over inode-stat changes — rsync's
-        # `-a` recreates inodes (new ctime each run) even when content
-        # is identical, which under default sloppiness invalidates every
-        # entry. With these flags the warm cache survives across runs
-        # (0% → ~100% hit rate after the first build).
-        ccache_env = (f"CCACHE_DIR={remote_dir}/ccache "
-                      f"CCACHE_BASEDIR={remote_dir} "
-                      f"CCACHE_NOHASHDIR=1 "
-                      f"CCACHE_SLOPPINESS=time_macros,include_file_mtime,"
-                      f"include_file_ctime,file_stat_matches ")
+        ccache_env = ccache_shell(remote_dir)
         mkdir_ccache = f"mkdir -p {remote_dir}/ccache && "
     else:
         ccache_env = "CCACHE_DISABLE=1 "
@@ -1062,8 +1051,8 @@ def _build_pro_remote(host, port, cmake, pro_rel, label, use_mold,
     # specific subdir's CMakeLists.txt (each binary is its own project).
     cmake_source = f"{remote_dir}/sources/{source_subdir}"
     configure_cmd = (
-        f"mkdir -p {build_dir} && {mkdir_ccache}{tmp_prefix}{_ch.NICE_SHELL}"
-        f"{linker_path_prefix}{ccache_env}$NICE {cmake} {gen_args}-S {cmake_source} -B {build_dir} "
+        f"mkdir -p {build_dir} && {mkdir_ccache}{_ch.NICE_SHELL}"
+        f"{tmp_prefix}{linker_path_prefix}{ccache_env}$NICE {cmake} {gen_args}-S {cmake_source} -B {build_dir} "
         f"-DCMAKE_BUILD_TYPE=Debug {pic_args}{lib_args}{flag_args} {define_opts} {cxx_arg} {mold_arg} "
         f"2>&1"
     )
@@ -1089,8 +1078,8 @@ def _build_pro_remote(host, port, cmake, pro_rel, label, use_mold,
                     f"on {host}:{port} (node busy or unreachable)")
         return (name, False, f"configure rc={rc} on {host}:{port}")
     build_cmd = (
-        f"{tmp_prefix}{_ch.NICE_SHELL}"
-        f"{linker_path_prefix}{ccache_env}$NICE {cmake} --build {build_dir} --target {target} {build_jobs_args()} 2>&1"
+        f"{_ch.NICE_SHELL}"
+        f"{tmp_prefix}{linker_path_prefix}{ccache_env}$NICE {cmake} --build {build_dir} --target {target} {build_jobs_args()} 2>&1"
     )
     rc, out = _ssh_cmd(host, port, build_cmd,
                        timeout=compile_timeout_for(label),
@@ -1100,13 +1089,10 @@ def _build_pro_remote(host, port, cmake, pro_rel, label, use_mold,
         # lands at <build>/<target> directly. No copy needed.
         return (name, True, "")
     # ccache on the remote may be poisoned (e.g. inode reuse after a
-    # previous build dir got rsync'd over).  Per operator policy: flush
-    # it once and retry — only mark as failed if it fails again.
+    # previous build dir got rsync'd over): retry once without reading it.
     print(f"{C_CYAN}[INFO]{C_RESET} {label} build failed on {host}:{port}; "
-          f"flushing remote ccache and retrying once")
-    _ssh_cmd(host, port, "ccache -C 2>/dev/null || true",
-             timeout=120, control_path=control_path)
-    rc, out = _ssh_cmd(host, port, build_cmd,
+          f"retrying once without reading ccache")
+    rc, out = _ssh_cmd(host, port, "export CCACHE_RECACHE=1; " + build_cmd,
                        timeout=compile_timeout_for(label),
                        control_path=control_path)
     if rc == 0:
@@ -1120,7 +1106,7 @@ def _build_pro_remote(host, port, cmake, pro_rel, label, use_mold,
             (f"build TIMEOUT after {compile_timeout_for(label)}s on "
              f"{host}:{port} (node busy or unreachable)"
              if _ch.is_ssh_timeout(out) else
-             f"build rc={rc} on {host}:{port} [retried after remote ccache -C]"))
+             f"build rc={rc} on {host}:{port} [retried without ccache]"))
 
 
 def _run_server(label, host, port, use_mold, extra_defines, has_gui,
@@ -1194,6 +1180,11 @@ def _run_server(label, host, port, use_mold, extra_defines, has_gui,
                     results_list.append(result)
                 pi += 1
             idx += 1
+    except Exception:
+        # A dead thread must be a FAIL, not builds missing from the report.
+        with lock:
+            results_list.append((f"remote builds on {label}", False,
+                                 traceback.format_exc()[-1500:]))
     finally:
         # Do NOT _cleanup_remote here.  The server-client and autosolo
         # phases later in the test scripts re-use the binaries we just
@@ -1223,25 +1214,26 @@ def build_server_via_make(pro_rel, build_dir, label,
     (rc, output) return shape are preserved so testingserver.py /
     testingtools.py call sites need no change.
     """
-    import cmake_helpers as _ch
+    import cmake_helpers
     if SERVER_MAKE_SCRIPTS.get(pro_rel) is None:
         return -2, f"no cmake mapping for {pro_rel}"
     try:
-        target, configure_flags, source_subdir = _ch.pro_to_cmake_target(pro_rel)
+        target, configure_flags, source_subdir = cmake_helpers.pro_to_cmake_target(pro_rel)
     except KeyError:
         return -2, f"no cmake mapping for {pro_rel}"
     build_dir = os.path.abspath(build_dir)
     os.makedirs(build_dir, exist_ok=True)
     cmake_source = os.path.join(ROOT, source_subdir)
     cc, cxx = ("gcc", "g++") if compiler == "gcc" else ("clang", "clang++")
-    args = [
+    nice = ["nice", "-n", "19", "ionice", "-c", "3"]
+    args = nice + [
         "cmake", "-S", cmake_source, "-B", build_dir,
         f"-DCMAKE_C_COMPILER={cc}",
         f"-DCMAKE_CXX_COMPILER={cxx}",
         "-DCMAKE_BUILD_TYPE=Debug",
     ]
     args.extend(configure_flags)
-    args.extend(_ch.cmake_extra_args(extra_defines))
+    args.extend(cmake_helpers.cmake_extra_args(extra_defines))
     # use_mold is now a linker name string ("" / "mold" / "lld" /
     # "bfd" / "gold"); bool True is back-compat-mapped to "mold".
     linker_name = use_mold if isinstance(use_mold, str) else ("mold" if use_mold else "")
@@ -1256,9 +1248,8 @@ def build_server_via_make(pro_rel, build_dir, label,
         if p.returncode != 0:
             return p.returncode, p.stdout.decode(errors="replace")
         nproc = os.cpu_count() or 4
-        p = subprocess.run(["nice", "-n", "19", "ionice", "-c", "3",
-                            "cmake", "--build", build_dir,
-                            "--target", target, "-j", str(nproc + 1)],
+        p = subprocess.run(nice + ["cmake", "--build", build_dir,
+                                   "--target", target, "-j", str(nproc + 1)],
                            timeout=timeout,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     except subprocess.TimeoutExpired:

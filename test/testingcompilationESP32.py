@@ -58,7 +58,7 @@ import diagnostic
 import wall_cap
 wall_cap.arm()
 import cleanup_helpers
-from cmd_helpers import clamp_local
+from cmd_helpers import CCACHE_RECACHE, clamp_local
 import datapack_stage
 import process_helpers
 
@@ -312,9 +312,8 @@ def build_stage1_and_emit():
     rc, out = run_cmd(NICE_PREFIX_COMPILE + ["cmake", "--build", STAGE1_BUILD, "-j", NPROC],
                       STAGE1_BUILD)
     if rc != 0 and shutil.which("ccache"):
-        log_info("stage1 build failed; flushing ccache + retry once")
-        subprocess.run(["ccache", "-C"], capture_output=True, text=True, timeout=120)
-        rc, out = run_cmd(NICE_PREFIX_COMPILE + ["cmake", "--build", STAGE1_BUILD, "-j", NPROC],
+        log_info("stage1 build failed; retrying once without reading ccache")
+        rc, out = run_cmd(CCACHE_RECACHE + NICE_PREFIX_COMPILE + ["cmake", "--build", STAGE1_BUILD, "-j", NPROC],
                           STAGE1_BUILD)
     if rc != 0 or not os.path.isfile(STAGE1_EXE):
         _fc.set_extras(name, compile_output=out)
@@ -374,9 +373,8 @@ def build_stage2():
     rc, out = run_cmd(NICE_PREFIX_COMPILE + ["cmake", "--build", STAGE2_BUILD, "-j", NPROC],
                       STAGE2_BUILD)
     if rc != 0 and shutil.which("ccache"):
-        log_info("stage2 build failed; flushing ccache + retry once")
-        subprocess.run(["ccache", "-C"], capture_output=True, text=True, timeout=120)
-        rc, out = run_cmd(NICE_PREFIX_COMPILE + ["cmake", "--build", STAGE2_BUILD, "-j", NPROC],
+        log_info("stage2 build failed; retrying once without reading ccache")
+        rc, out = run_cmd(CCACHE_RECACHE + NICE_PREFIX_COMPILE + ["cmake", "--build", STAGE2_BUILD, "-j", NPROC],
                           STAGE2_BUILD)
     if rc != 0 or not os.path.isfile(STAGE2_EXE):
         _fc.set_extras(name, compile_output=out)
@@ -695,7 +693,8 @@ def build_esp_idf():
             os.path.join(ESP_PROJECT, "sdkconfig.defaults") + ";" + overlay)
     # idf.py is run through esp-idf/export so the toolchain is on PATH; the
     # project picks up the generated datapack-cpp via CATCHCHALLENGER_DATAPACK_CPP_DIR.
-    cmd = ["bash", "-lc",
+    env["IDF_CCACHE_ENABLE"] = "1"      # off by default, 1100 files each time
+    cmd = NICE_PREFIX_COMPILE + ["bash", "-lc",
            f". '{IDF_PATH}/export.sh' >/dev/null 2>&1; "
            f"idf.py -C '{ESP_PROJECT}' -B '{idf_build}' "
            f"-DIDF_TARGET=esp32 "

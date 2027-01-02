@@ -61,6 +61,7 @@
 <n> type(s) loaded
 <n> visual cat loaded
 <n> zone(s) loaded
+<path>
 <path> Parse error: Error=XML_ERROR_PARSING_ATTRIBUTE ErrorID=<n> (<ptr>) Line number=<n>: XMLElement name=monster, error id: <n>
 <path> bot id <n> bot step type is unknown: learn
 <path> bot id <n> crosses the line of sight of bot id <n> at <n>,<n>: only the first one triggers there
@@ -332,6 +333,7 @@ current pseudo: "Player"
 database dictionary_map query finish
 display mergedConnexionInfoList.size(): <n>
 dropped connexion, info seam wrong
+duplicate download detected: <path> the file on hdd is same than downloaded file (abort) <path>
 final dest
 finalPlayerStepTeleported(): checking <n> teleporter(s) on map=<n> pos=(<n>,<n>)
 getBot returned nullptr
@@ -343,7 +345,6 @@ industry point have not the industry attribute: for bot at: <n>,<n>
 info.public_informations.pseudo: Player
 info.public_informations.pseudo: PlayerRCGL
 info.public_informations.pseudo: TestPlayerLive
-informations.xml
 internalPackOutcommingData(): start
 layer Object, unknown object at <n> , <n> type: ""
 layers options parsed
@@ -363,7 +364,6 @@ qt.multimedia.ffmpeg: Using Qt multimedia with FFmpeg version <n>.<n> GPL versio
 set playerTileset here from: <n>
 spaVisitChoice: parse error "Object: size <n>, type Spa:Pod:Object:Param:Format (<n>), id Spa:Enum:ParamId:EnumFormat (<n>)" " Prop: key Spa:Pod:Object:Param:Format:mediaType (<n>), flags <n>" " Id <n> (Spa:Enum:MediaType:audio)" " Prop: key Spa:Pod:Object:Param:Format:mediaSubtype (<n>), flags <n>" " Id <n> (Spa:Enum:MediaSubtype:iec<n>)" " Prop: key Spa:Pod:Object:Param:Format:Audio:iec<n>Codec (<n>), flags <n>" " Choice: type Spa:Enum:Choice:Enum, flags <n> <n> <n>" " Id <n> (Spa:Enum:AudioIEC<n>Codec:PCM)" " Id <n> (Spa:Enum:AudioIEC<n>Codec:PCM)" " Id <n> (Spa:Enum:AudioIEC<n>Codec:AC<n>)" " Id <n> (Spa:Enum:AudioIEC<n>Codec:EAC<n>)" " Id <n> (Spa:Enum:AudioIEC<n>Codec:TrueHD)" " Prop: key Spa:Pod:Object:Param:Format:Audio:rate (<n>), flags <n>" " Choice: type Spa:Enum:Choice:Range, flags <n> <n> <n>" " Int <n>" " Int <n>" " Int <n>"
 start PathFinding::internalSearchPath(): <n> (<n>,<n>) -> <n> (<n>,<n>), simplifiedMapList.size(): <n>
-start.xml
 the map <path> left map: <path> but the right map have not a right map
 this->current_map==current_map && this->x==x && this->y==y
 time audio: <n>ms

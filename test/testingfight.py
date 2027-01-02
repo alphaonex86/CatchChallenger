@@ -177,7 +177,7 @@ def run_binary_for_datapack(datapack):
     env = os.environ.copy()
     timeout = diagnostic.scale_timeout(DIAG, RUN_TIMEOUT)
     wrapper = diagnostic.runtime_wrapper(DIAG)
-    cmd = NICE_PREFIX + wrapper + [binary, datapack]
+    cmd = wrapper + [binary, datapack]
     diagnostic.record_cmd(cmd, BUILD_DIR)
     log_info(f"running: {BIN_NAME} {datapack}")
     try:

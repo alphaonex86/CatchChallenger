@@ -523,7 +523,8 @@ def _run_idf(idf_args, cwd=None, timeout=1800):
     """Run `idf.py ...` after sourcing export.sh. Returns (rc, combined_output)."""
     env = os.environ.copy()
     env["IDF_TOOLS_PATH"] = os.path.join(ESP32_PREFIX, "tools")
-    cmd = ["bash", "-lc",
+    env["IDF_CCACHE_ENABLE"] = "1"
+    cmd = [*bh.NICE_COMPILE, "bash", "-lc",
            ". " + shlex.quote(os.path.join(IDF_PATH, "export.sh")) + " >/dev/null 2>&1; "
            + " ".join(shlex.quote(a) for a in idf_args)]
     try:
@@ -597,7 +598,7 @@ def stage1_emit(verbose=True, benchmark=False):
     p = subprocess.run(cfg, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
     if p.returncode != 0:
         return False, "cmake configure failed:\n" + p.stdout.decode(errors="replace")[-1500:]
-    p = subprocess.run(["cmake", "--build", stage1_build, "-j", str(os.cpu_count() or 1)],
+    p = subprocess.run([*bh.NICE_COMPILE, "cmake", "--build", stage1_build, "-j", str(os.cpu_count() or 1)],
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=1800)
     if p.returncode != 0:
         return False, "build failed:\n" + p.stdout.decode(errors="replace")[-1500:]

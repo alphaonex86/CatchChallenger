@@ -28,6 +28,7 @@ import os
 import re
 import subprocess
 import shutil
+import cmd_helpers
 
 
 def _ninja_or_default_generator_args():
@@ -580,24 +581,18 @@ def build_project(pro_file, build_dir, label, *,
         build_cmd.append("--clean-first")
     rc, out = run_cmd(build_cmd, build_dir, timeout=build_timeout)
     if rc != 0:
-        # ccache poisoning can produce phantom compile errors that
-        # disappear after `ccache -C`.  Per operator policy: try once
-        # more after wiping the cache before declaring a real failure.
+        # ccache poisoning can produce phantom compile errors: try once
+        # more without reading the cache before declaring a real failure.
         # Only retry on a build failure (the configure phase doesn't
         # touch ccache, so retry there would just re-fail identically).
         if shutil.which("ccache"):
-            log_info(f"build failed; flushing ccache and retrying once ({label})")
-            try:
-                subprocess.run(["ccache", "-C"], capture_output=True,
-                               text=True, timeout=120)
-            except (OSError, subprocess.SubprocessError) as exc:
-                log_info(f"ccache -C raised {exc!r}; retrying anyway")
-            rc, out = run_cmd(build_cmd, build_dir, timeout=build_timeout)
+            log_info(f"build failed; retrying once without reading ccache ({label})")
+            rc, out = run_cmd(cmd_helpers.CCACHE_RECACHE + build_cmd, build_dir, timeout=build_timeout)
         if rc != 0:
             import shlex as _shlex, failed_cases as _fc
             cmd_str = " ".join(_shlex.quote(a) for a in build_cmd)
             _fc.set_extras(name, cmd=cmd_str, compile_output=(out or ""))
-            log_fail(name, f"cmake build failed (rc={rc}) [retried after ccache -C]")
+            log_fail(name, f"cmake build failed (rc={rc}) [retried without ccache]")
             if out.strip():
                 print(out[-3000:])
             return False

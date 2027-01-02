@@ -55,6 +55,7 @@ never modified — we symlink the staged read-only copy.
 
 import os, sys, socket, struct, subprocess, time, signal, shutil, binascii, glob
 import process_helpers
+from cmd_helpers import CCACHE_RECACHE
 
 sys.dont_write_bytecode = True
 
@@ -264,9 +265,7 @@ def build_server(valgrind, force=False):
     bld = nice + ["cmake", "--build", build_dir, "-j", str(os.cpu_count() or 8)]
     r = subprocess.run(bld, capture_output=True, text=True)
     if r.returncode != 0:
-        # CLAUDE.md: ccache flush + retry once before declaring failure.
-        subprocess.run(["ccache", "-C"], capture_output=True)
-        r = subprocess.run(bld, capture_output=True, text=True)
+        r = subprocess.run(CCACHE_RECACHE + bld, capture_output=True, text=True)
         if r.returncode != 0:
             raise RuntimeError("server build failed:\n" + r.stdout[-4000:] + r.stderr[-4000:])
     if not os.path.isfile(binary):

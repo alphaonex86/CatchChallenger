@@ -500,7 +500,7 @@ def start_server():
     for k, v in diagnostic.runtime_env(DIAG).items():
         env[k] = v
     wrapper = diagnostic.runtime_wrapper(DIAG)
-    args = NICE_PREFIX + wrapper + [binary]
+    args = wrapper + [binary]
     diagnostic.record_cmd(args, SERVER_BUILD)
     log_info(f"starting server: {binary}")
     server_proc = subprocess.Popen(
@@ -661,7 +661,7 @@ def run_client(build_dir, bin_name, label, timeout_override=None):
     env["QT_QPA_PLATFORM"] = "offscreen"
     base_timeout = timeout_override if timeout_override else CLIENT_TIMEOUT
     timeout = diagnostic.scale_timeout(DIAG, base_timeout)
-    cmd = NICE_PREFIX + [binary] + args
+    cmd = [binary] + args
     diagnostic.record_cmd(cmd, build_dir)
     proc = subprocess.Popen(
         cmd, cwd=build_dir,

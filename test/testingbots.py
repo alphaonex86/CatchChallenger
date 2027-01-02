@@ -340,7 +340,7 @@ def start_server(build_dir, bin_name=SERVER_BIN_NAME):
     for k, v in diagnostic.runtime_env(DIAG).items():
         env[k] = v
     wrapper = diagnostic.runtime_wrapper(DIAG)
-    srv_args = NICE_PREFIX + wrapper + [binary]
+    srv_args = wrapper + [binary]
     diagnostic.record_cmd(srv_args, build_dir)
     server_proc = subprocess.Popen(
         srv_args, cwd=build_dir,
@@ -553,7 +553,7 @@ def run_bot(build_dir, bin_name, args, label, duration=BOT_RUN_DURATION,
     else:
         bin_with_wrap = [binary] + list(args)
 
-    bot_args = NICE_PREFIX + wrapper + bin_with_wrap
+    bot_args = wrapper + bin_with_wrap
     diagnostic.record_cmd(bot_args, build_dir)
     proc = subprocess.Popen(
         bot_args, cwd=build_dir,

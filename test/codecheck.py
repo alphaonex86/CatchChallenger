@@ -385,6 +385,7 @@ def _ia_review(eng, idx, funcs, opt, failures):
 
 
 def main():
+    os.nice(19)     # every core for minutes, the operator works on this host; the children inherit it
     t0 = time.monotonic()
     opt = _parse_args(sys.argv[1:])
     import codetree_regression

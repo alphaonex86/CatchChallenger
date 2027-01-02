@@ -468,7 +468,7 @@ def start_server(build_dir, bin_name=SERVER_BIN_NAME):
     for k, v in diagnostic.runtime_env(DIAG).items():
         env[k] = v
     wrapper = diagnostic.runtime_wrapper(DIAG)
-    srv_args = NICE_PREFIX + wrapper + [binary]
+    srv_args = wrapper + [binary]
     diagnostic.record_cmd(srv_args, build_dir)
     server_proc = subprocess.Popen(
         srv_args, cwd=build_dir,
@@ -585,6 +585,11 @@ def base_datapack_requested_twice(output_lines):
                            for line in hashless_datapack_requests(output_lines))
 
 
+def quits_before_map(output_lines):
+    """run_client() reads until the map is shown: the countdown has to come later."""
+    return any("--closewhenonmap, exiting" in line for line in output_lines)
+
+
 def run_client(build_dir, bin_name, args, label, timeout=CLIENT_TIMEOUT,
                success_marker=None, use_offscreen=True,
                remote_ssh_proc=None, soft_timeout=False, extra_env=None,
@@ -639,7 +644,7 @@ def run_client(build_dir, bin_name, args, label, timeout=CLIENT_TIMEOUT,
     else:
         gdb_args = [binary] + args
     timeout = clamp_local(timeout)
-    diagnostic.record_cmd(NICE_PREFIX + gdb_args, build_dir)
+    diagnostic.record_cmd(gdb_args, build_dir)
     # Continuous reader so a refused connection or stateChanged(0)-after-
     # stateChanged(1) drop kills the client immediately. Skip the latter
     # check when --autosolo is in args because the in-process QFakeSocket
@@ -650,7 +655,7 @@ def run_client(build_dir, bin_name, args, label, timeout=CLIENT_TIMEOUT,
     # doesn't generate false failures.
     in_solo = "--autosolo" in args
     proc = subprocess.Popen(
-        NICE_PREFIX + gdb_args, cwd=build_dir,
+        gdb_args, cwd=build_dir,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
         preexec_fn=process_helpers.setsid_and_pdeathsig)
     output_lines = []
@@ -731,6 +736,10 @@ def run_client(build_dir, bin_name, args, label, timeout=CLIENT_TIMEOUT,
         kind, detail = outcome[0]
         _kill()
         if kind == "pass":
+            if quits_before_map(output_lines):
+                log_fail(label, "--closewhenonmap counts down before the map is shown: "
+                                "a busy PC ends the client without a map")
+                return False
             if base_datapack_requested_twice(output_lines):
                 log_fail(label, "base datapack requested twice: cached hash matched, then "
                                 "requested again without it")

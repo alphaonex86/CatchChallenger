@@ -25,7 +25,7 @@ When adding new validation, add a matching broken fixture. Absence of message (o
   - `testing-multi-{cpu,gl}/` + port `61917` — testingmulti only
   - Cross-compile scripts — own toolchains, can run alongside above
   Safe parallel lanes: (1) testingmap2png + testingmap4client; (2) testingcompilation{windows,mac,android}.
-* **Compile under `nice -n 19 ionice -c 3`; runtime tests at NORMAL priority.** On a remote node too: `cmd_helpers.NICE_SHELL` + `remote_build.build_jobs_args()`, the LXC nodes share this CPU. `NICE_PREFIX_COMPILE = ["nice","-n","19","ionice","-c","3"]` for cmake/make/qmake; `NICE_PREFIX_RUNTIME = []` for start_server/run_client/bot-actions/autosolo.
+* **Compile under `nice -n 19 ionice -c 3`; runtime tests at NORMAL priority.** On a remote node too: `cmd_helpers.NICE_SHELL` + `remote_build.build_jobs_args()`, the LXC nodes share this CPU. Every compile goes through ccache, one cache for all (`build_paths`, `remote_build.ccache_shell()`); never `ccache -C`, a failed build is retried with `CCACHE_RECACHE`. `NICE_PREFIX_COMPILE = ["nice","-n","19","ionice","-c","3"]` for cmake/make/qmake; `NICE_PREFIX_RUNTIME = []` for start_server/run_client/bot-actions/autosolo.
 * Do NOT use Monitor to poll testing*.py. Run with run_in_background (timeout up to 12h), wait for completion.
 * Compilation on remote (982.vps.confiared.com, 2803:1920::3:440a) and local can parallelize.
 * Client valid + on map: `success_marker="MapVisualiserPlayer::mapDisplayedSlot()"`.
